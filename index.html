@@ -1,0 +1,2720 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ลายมือฉัน — Handwriting Studio Pro | สตูดิโอลายมือและเอกสารทางการ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <!-- Firebase v10.12.2 Modular Integration for project: laymoo -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import {
+            getAuth,
+            signInAnonymously,
+            signInWithEmailAndPassword,
+            createUserWithEmailAndPassword,
+            signOut,
+            onAuthStateChanged
+        } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+        import {
+            getFirestore,
+            doc,
+            getDoc,
+            setDoc,
+            serverTimestamp
+        } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyC3Emf0aFAHwbzyhzJxp3-VXI_bdkulyy8",
+            authDomain: "laymoo.firebaseapp.com",
+            projectId: "laymoo",
+            storageBucket: "laymoo.firebasestorage.app",
+            messagingSenderId: "63282652284",
+            appId: "1:63282652284:web:5f812bf8322a08666195f9",
+            measurementId: "G-EG6Q32VD34"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        const cloudState = {
+            ready: false,
+            user: null,
+            lastSyncedAt: null
+        };
+
+        function setCloudStatus(text, tone = "neutral") {
+            const badge = document.getElementById("cloudStatusBadge");
+            const dot = document.getElementById("cloudStatusDot");
+            const timeEl = document.getElementById("cloudLastSync");
+            if (badge) badge.textContent = text;
+            if (dot) {
+                dot.className = "w-2 h-2 rounded-full " + (
+                    tone === "ok" ? "bg-emerald-500" :
+                    tone === "warn" ? "bg-amber-500" :
+                    tone === "err" ? "bg-rose-500" : "bg-slate-400"
+                );
+            }
+            if (timeEl && cloudState.lastSyncedAt) {
+                timeEl.textContent = "ซิงค์ล่าสุด: " + cloudState.lastSyncedAt;
+            }
+        }
+
+        function updateAuthUi() {
+            const userLabel = document.getElementById("cloudUserLabel");
+            const signOutBtn = document.getElementById("cloudSignOutBtn");
+            const anonBtn = document.getElementById("cloudAnonBtn");
+            if (!cloudState.user) {
+                if (userLabel) userLabel.textContent = "ยังไม่ได้เข้าสู่ระบบ (โหมด Local)";
+                if (signOutBtn) signOutBtn.classList.add("hidden");
+                if (anonBtn) anonBtn.classList.remove("hidden");
+                return;
+            }
+            if (cloudState.user.isAnonymous) {
+                if (userLabel) userLabel.textContent = "ผู้ใช้ชั่วคราว (UID: " + cloudState.user.uid.slice(0, 8) + "…)";
+                if (anonBtn) anonBtn.classList.add("hidden");
+                if (signOutBtn) signOutBtn.classList.remove("hidden");
+            } else {
+                if (userLabel) userLabel.textContent = cloudState.user.email || ("UID: " + cloudState.user.uid.slice(0, 8));
+                if (anonBtn) anonBtn.classList.add("hidden");
+                if (signOutBtn) signOutBtn.classList.remove("hidden");
+            }
+        }
+
+        async function ensureCloudAuth() {
+            if (auth.currentUser) return auth.currentUser;
+            try {
+                const cred = await signInAnonymously(auth);
+                return cred.user;
+            } catch (err) {
+                console.warn("Anonymous auth unavailable, using local fallback:", err);
+                setCloudStatus("ออฟไลน์ / ใช้ LocalStorage", "warn");
+                return null;
+            }
+        }
+
+        window.cloudSignInAnonymous = async function () {
+            setCloudStatus("กำลังเข้าสู่ระบบชั่วคราว…", "neutral");
+            try {
+                const cred = await signInAnonymously(auth);
+                cloudState.user = cred.user;
+                updateAuthUi();
+                setCloudStatus("เชื่อมต่อ laymoo แล้ว", "ok");
+                if (typeof showToast === "function") showToast("เข้าสู่ระบบชั่วคราวเรียบร้อยแล้ว");
+            } catch (err) {
+                console.error("Anonymous sign-in error:", err);
+                setCloudStatus("เข้าสู่ระบบไม่สำเร็จ (ใช้ Local)", "warn");
+                if (typeof showToast === "function") showToast("ไม่สามารถเข้าสู่ระบบคลาวด์ได้ ใช้ข้อมูลในเครื่องแทน", "warn");
+            }
+        };
+
+        window.cloudEmailAction = async function (mode) {
+            const emailInput = document.getElementById("cloudEmailInput");
+            const passInput = document.getElementById("cloudPasswordInput");
+            const email = (emailInput?.value || "").trim();
+            const password = passInput?.value || "";
+            if (!email || !password) {
+                if (typeof showToast === "function") showToast("กรุณากรอกอีเมลและรหัสผ่าน", "warn");
+                return;
+            }
+            setCloudStatus(mode === "register" ? "กำลังสมัครสมาชิก…" : "กำลังเข้าสู่ระบบ…", "neutral");
+            try {
+                const cred = mode === "register"
+                    ? await createUserWithEmailAndPassword(auth, email, password)
+                    : await signInWithEmailAndPassword(auth, email, password);
+                cloudState.user = cred.user;
+                updateAuthUi();
+                setCloudStatus("เชื่อมต่อ laymoo แล้ว", "ok");
+                if (typeof showToast === "function") {
+                    showToast(mode === "register" ? "สมัครสมาชิกและเข้าสู่ระบบแล้ว" : "เข้าสู่ระบบด้วยอีเมลเรียบร้อยแล้ว");
+                }
+            } catch (err) {
+                console.error("Email auth error:", err);
+                setCloudStatus("ตรวจสอบอีเมล/รหัสผ่านอีกครั้ง", "err");
+                if (typeof showToast === "function") showToast("เข้าสู่ระบบไม่สำเร็จ: " + (err.message || "เกิดข้อผิดพลาด"), "err");
+            }
+        };
+
+        window.cloudSignOut = async function () {
+            try {
+                await signOut(auth);
+                cloudState.user = null;
+                updateAuthUi();
+                setCloudStatus("ออกจากระบบแล้ว (ใช้ Local)", "neutral");
+                if (typeof showToast === "function") showToast("ออกจากระบบคลาวด์เรียบร้อยแล้ว");
+            } catch (err) {
+                console.error("Sign out error:", err);
+            }
+        };
+
+        window.saveStudioToCloud = async function () {
+            if (typeof collectProjectPayload !== "function") return;
+            const payload = collectProjectPayload();
+            if (typeof saveProjectToLocalStorage === "function") saveProjectToLocalStorage(payload);
+
+            setCloudStatus("กำลังบันทึกขึ้น laymoo…", "neutral");
+            try {
+                const user = await ensureCloudAuth();
+                if (!user) {
+                    if (typeof showToast === "function") showToast("บันทึกในเครื่อง (LocalStorage) เรียบร้อยแล้ว");
+                    return;
+                }
+                const docRef = doc(db, "users", user.uid, "studio", "default");
+                await setDoc(docRef, {
+                    projectId: firebaseConfig.projectId,
+                    uid: user.uid,
+                    updatedAt: serverTimestamp(),
+                    clientSavedAt: new Date().toISOString(),
+                    dataJson: JSON.stringify(payload)
+                }, { merge: true });
+
+                cloudState.lastSyncedAt = new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+                setCloudStatus("บันทึกคลาวด์สำเร็จ (laymoo)", "ok");
+                if (typeof showToast === "function") showToast("บันทึกฟอนต์และเอกสารขึ้นคลาวด์เรียบร้อยแล้ว");
+            } catch (err) {
+                console.warn("Firestore save fallback to localStorage:", err);
+                setCloudStatus("บันทึก Local แล้ว (คลาวด์ถูกจำกัดสิทธิ์)", "warn");
+                if (typeof showToast === "function") showToast("บันทึกสำรองลงเครื่องเรียบร้อย (ตรวจสอบสิทธิ์ Firestore หากต้องการซิงค์คลาวด์)", "warn");
+            }
+        };
+
+        window.loadStudioFromCloud = async function () {
+            setCloudStatus("กำลังโหลดจาก laymoo…", "neutral");
+            try {
+                const user = await ensureCloudAuth();
+                if (!user) {
+                    if (typeof loadProjectFromLocalStorage === "function" && loadProjectFromLocalStorage()) {
+                        setCloudStatus("โหลดจาก LocalStorage แล้ว", "ok");
+                        if (typeof showToast === "function") showToast("โหลดข้อมูลจากในเครื่องเรียบร้อยแล้ว");
+                    }
+                    return;
+                }
+                const docRef = doc(db, "users", user.uid, "studio", "default");
+                const snap = await getDoc(docRef);
+                if (snap.exists() && snap.data()?.dataJson) {
+                    const parsed = JSON.parse(snap.data().dataJson);
+                    if (typeof applyProjectPayload === "function") applyProjectPayload(parsed);
+                    if (typeof saveProjectToLocalStorage === "function") saveProjectToLocalStorage(parsed);
+                    cloudState.lastSyncedAt = new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+                    setCloudStatus("ซิงค์จาก laymoo สำเร็จ", "ok");
+                    if (typeof showToast === "function") showToast("โหลดข้อมูลจากคลาวด์เรียบร้อยแล้ว");
+                } else {
+                    setCloudStatus("ยังไม่มีข้อมูลบนคลาวด์ (ใช้ Local)", "neutral");
+                    if (typeof showToast === "function") showToast("ยังไม่มีข้อมูลที่บันทึกไว้บนคลาวด์ในบัญชีนี้", "warn");
+                }
+            } catch (err) {
+                console.warn("Firestore load fallback to localStorage:", err);
+                if (typeof loadProjectFromLocalStorage === "function" && loadProjectFromLocalStorage()) {
+                    setCloudStatus("โหลดจาก LocalStorage สำรอง", "warn");
+                    if (typeof showToast === "function") showToast("โหลดข้อมูลสำรองจากในเครื่องเรียบร้อยแล้ว", "warn");
+                } else {
+                    setCloudStatus("ไม่สามารถโหลดจากคลาวด์ได้", "err");
+                    if (typeof showToast === "function") showToast("โหลดข้อมูลจากคลาวด์ไม่สำเร็จ", "err");
+                }
+            }
+        };
+
+        onAuthStateChanged(auth, (user) => {
+            cloudState.user = user || null;
+            cloudState.ready = true;
+            updateAuthUi();
+            if (user) {
+                setCloudStatus("เชื่อมต่อ laymoo พร้อมใช้งาน", "ok");
+            } else {
+                setCloudStatus("พร้อมใช้งาน (laymoo)", "neutral");
+            }
+        });
+
+        window.addEventListener("DOMContentLoaded", () => {
+            ensureCloudAuth();
+        });
+    </script>
+
+    <style>
+        :root {
+            --bg-navy: #0F172A;
+            --bg-navy-soft: #1E293B;
+            --surface-white: #FFFFFF;
+            --accent-gold: #B45309;
+            --accent-gold-light: #FEF3C7;
+        }
+
+        body {
+            font-family: 'IBM Plex Sans Thai', 'Inter', sans-serif;
+            background-color: #F1F5F9;
+            color: #0F172A;
+            overflow-x: hidden;
+        }
+
+        .bg-navy-950 { background-color: #0B1120; }
+        .bg-navy-900 { background-color: #0F172A; }
+        .bg-navy-800 { background-color: #1E293B; }
+        .bg-navy-700 { background-color: #334155; }
+        .bg-navy-50  { background-color: #F8FAFC; }
+        .text-navy-950 { color: #0B1120; }
+        .text-navy-900 { color: #0F172A; }
+        .text-navy-800 { color: #1E293B; }
+        .border-navy-800 { border-color: #1E293B; }
+        .border-navy-700 { border-color: #334155; }
+        .border-navy-200 { border-color: #CBD5E1; }
+
+        .bg-gold-500 { background-color: #B45309; }
+        .hover\:bg-gold-600:hover { background-color: #92400E; }
+        .text-gold-600 { color: #B45309; }
+        .text-gold-400 { color: #FBBF24; }
+        .border-gold-500 { border-color: #B45309; }
+
+        /* A4 Page Frame */
+        .a4-page {
+            width: 210mm;
+            min-height: 297mm;
+            max-width: 100%;
+            box-sizing: border-box;
+            box-shadow: 0 18px 40px -15px rgba(15, 23, 42, 0.24), 0 0 0 1px rgba(15, 23, 42, 0.08);
+            position: relative;
+            transition: background-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        @media (max-width: 860px) {
+            .a4-page {
+                width: 100%;
+                min-height: auto;
+            }
+        }
+
+        /* Paper Styles */
+        .paper-plain {
+            background-color: #FFFFFF;
+        }
+        .paper-lined {
+            background-color: #FFFFFF;
+            background-image: repeating-linear-gradient(
+                to bottom,
+                transparent 0px,
+                transparent 31px,
+                rgba(148, 163, 184, 0.35) 31px,
+                rgba(148, 163, 184, 0.35) 32px
+            );
+            background-position: 0 24px;
+        }
+        .paper-grid {
+            background-color: #FFFFFF;
+            background-image:
+                linear-gradient(to right, rgba(148, 163, 184, 0.22) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(148, 163, 184, 0.22) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        .paper-dot {
+            background-color: #FFFFFF;
+            background-image: radial-gradient(rgba(100, 116, 139, 0.38) 1.25px, transparent 1.25px);
+            background-size: 20px 20px;
+        }
+        .paper-sepia {
+            background-color: #FAF6EE;
+            background-image: repeating-linear-gradient(
+                to bottom,
+                transparent 0px,
+                transparent 31px,
+                rgba(180, 83, 9, 0.16) 31px,
+                rgba(180, 83, 9, 0.16) 32px
+            );
+        }
+        .paper-ledger {
+            background-color: #FFFFFF;
+            background-image:
+                linear-gradient(to right, transparent 58px, rgba(225, 29, 72, 0.25) 58px, rgba(225, 29, 72, 0.25) 60px, transparent 60px),
+                repeating-linear-gradient(
+                    to bottom,
+                    transparent 0px,
+                    transparent 31px,
+                    rgba(148, 163, 184, 0.32) 31px,
+                    rgba(148, 163, 184, 0.32) 32px
+                );
+        }
+        .paper-exam {
+            background-color: #FFFFFF;
+            background-image: repeating-linear-gradient(
+                to bottom,
+                transparent 0px,
+                transparent 35px,
+                rgba(15, 23, 42, 0.16) 35px,
+                rgba(15, 23, 42, 0.16) 36px
+            );
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 7px; height: 7px; }
+        ::-webkit-scrollbar-track { background: #F1F5F9; }
+        ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Top Studio Header -->
+    <header class="bg-navy-950 text-white border-b border-navy-800 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-lg bg-gold-500/20 border border-gold-500/50 flex items-center justify-center text-gold-400 font-bold shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
+                    </svg>
+                </div>
+                <div class="truncate">
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">ลายมือฉัน — Handwriting Studio Pro</h1>
+                        <span class="hidden md:inline-block text-[11px] px-2 py-0.5 rounded bg-navy-800 text-gold-400 border border-gold-500/30 font-medium">Executive Edition</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 hidden sm:block truncate">สตูดิโอลายมือส่วนตัว สุ่มฟอนต์อัตโนมัติ สูตรเศษส่วน และเอกสาร A4 ส่งออก PDF</p>
+                </div>
+            </div>
+
+            <!-- Main Mode Switcher -->
+            <nav class="flex items-center bg-navy-900 p-1 rounded-xl border border-navy-800 shrink-0">
+                <button id="tabBtnDraw" type="button" onclick="switchMode('draw')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-navy-950 shadow-sm">
+                    1. เขียนลายมือ
+                </button>
+                <button id="tabBtnPrint" type="button" onclick="switchMode('print')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-300 hover:text-white">
+                    2. พิมพ์เอกสาร &amp; PDF
+                </button>
+            </nav>
+
+            <!-- Action Buttons -->
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="saveStudioToCloud()" class="px-3 py-2 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-medium transition flex items-center gap-1.5" title="บันทึกขึ้นคลาวด์ (laymoo) และสำรองลงเครื่อง">
+                    <span>บันทึกคลาวด์</span>
+                </button>
+                <button type="button" onclick="loadStudioFromCloud()" class="hidden sm:inline-flex px-3 py-2 rounded-lg bg-navy-800 hover:bg-navy-700 text-slate-100 text-xs font-medium border border-navy-700 transition items-center gap-1.5" title="โหลดข้อมูลล่าสุดจากคลาวด์">
+                    <span>โหลดคลาวด์</span>
+                </button>
+                <button type="button" onclick="generateDemoData()" class="px-3.5 py-2 rounded-lg bg-gold-500 hover:bg-gold-600 text-navy-950 text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5">
+                    <span>สร้างข้อมูลตัวอย่าง</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Firebase Cloud Sync Bar (laymoo) -->
+    <section aria-label="สถานะการเชื่อมต่อ Firebase Cloud" class="bg-white border-b border-slate-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex flex-wrap items-center gap-2.5">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-navy-50 text-navy-900 font-semibold border border-navy-200">
+                    <span id="cloudStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                    <span>Firebase: laymoo</span>
+                </span>
+                <span id="cloudStatusBadge" class="text-slate-600 font-medium">กำลังเชื่อมต่อ…</span>
+                <span id="cloudUserLabel" class="text-slate-500 hidden md:inline"></span>
+                <span id="cloudLastSync" class="text-slate-400 hidden lg:inline"></span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+                <input id="cloudEmailInput" type="email" placeholder="อีเมล (ไม่บังคับ)" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-navy-600 text-xs w-36 sm:w-44">
+                <input id="cloudPasswordInput" type="password" placeholder="รหัสผ่าน" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-navy-600 text-xs w-28 sm:w-32">
+                <button type="button" onclick="cloudEmailAction('login')" class="px-2.5 py-1 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-medium transition">เข้าสู่ระบบ</button>
+                <button type="button" onclick="cloudEmailAction('register')" class="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium transition">สมัคร</button>
+                <button id="cloudAnonBtn" type="button" onclick="cloudSignInAnonymous()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">โหมดชั่วคราว</button>
+                <button id="cloudSignOutBtn" type="button" onclick="cloudSignOut()" class="hidden px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium transition">ออก</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Toast Notification -->
+    <div id="toastBanner" class="fixed bottom-5 right-5 z-50 hidden max-w-sm px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium transition-all duration-200"></div>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+
+        <!-- =================================================================== -->
+        <!-- MODE 1: HANDWRITING FONT SET STUDIO (10 - 20 SETS)                   -->
+        <!-- =================================================================== -->
+        <section id="drawSection" class="space-y-6">
+
+            <!-- Top Font Set Manager (Up to 20 Sets) -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-base sm:text-lg font-bold text-navy-950">ชุดฟอนต์ลายมือของฉัน</h2>
+                            <span id="fontSetCountBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-navy-900 text-white">0 / 20 ชุด</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">สร้างได้สูงสุด 20 ชุดลายมือ — เมื่อนำไปพิมพ์ ระบบจะสุ่มจากชุดที่เลือกโดยไม่แสดงป้ายบอกที่มา</p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="addNewFontSet()" class="px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold transition flex items-center gap-1.5">
+                            <span>+ เพิ่มชุดฟอนต์ใหม่</span>
+                        </button>
+                        <button type="button" onclick="duplicateActiveFontSet()" class="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium transition">
+                            ทำสำเนาชุดปัจจุบัน
+                        </button>
+                        <button type="button" onclick="deleteActiveFontSet()" class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-medium transition">
+                            ลบชุดนี้
+                        </button>
+                        <button type="button" onclick="exportProjectJson()" class="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium transition">
+                            ส่งออก JSON
+                        </button>
+                        <label class="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium transition cursor-pointer">
+                            <span>นำเข้า JSON</span>
+                            <input type="file" accept="application/json" onchange="importProjectJson(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Font Sets Pills Row -->
+                <div id="fontSetTabsList" class="mt-4 flex flex-wrap gap-2"></div>
+
+                <!-- Active Font Set Name & Completion Progress -->
+                <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
+                    <div class="flex items-center gap-3 flex-1 min-w-[240px]">
+                        <label for="activeFontSetNameInput" class="text-xs font-semibold text-slate-600 shrink-0">ชื่อชุดลายมือ:</label>
+                        <input id="activeFontSetNameInput" type="text" oninput="updateActiveFontSetName(this.value)" placeholder="เช่น ลายมือปากกาน้ำเงิน #1" class="flex-1 max-w-sm px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:border-navy-700 text-sm font-medium">
+                    </div>
+                    <div class="flex items-center gap-3 text-xs">
+                        <span class="text-slate-500">ความคืบหน้าในชุดนี้:</span>
+                        <div class="w-36 h-2.5 rounded-full bg-slate-100 overflow-hidden border border-slate-200">
+                            <div id="fontSetProgressBar" class="h-full bg-gold-500 transition-all duration-200" style="width: 0%"></div>
+                        </div>
+                        <span id="fontSetProgressText" class="font-bold text-navy-900">0 / 0 ตัว</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Drawing Workspace Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+                <!-- Left Column: Character Palette & Categories (5 cols) -->
+                <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col">
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <h3 class="text-sm sm:text-base font-bold text-navy-950">เลือกตัวอักษรเพื่อเขียน</h3>
+                        <span class="text-[11px] text-slate-500">จุดสีทอง = เขียนแล้ว</span>
+                    </div>
+
+                    <!-- Category Filter Tabs -->
+                    <div id="charCategoryTabs" class="flex flex-wrap gap-1.5 mb-3"></div>
+
+                    <!-- Character Grid -->
+                    <div id="characterGrid" class="grid grid-cols-6 sm:grid-cols-8 lg:grid-cols-6 gap-1.5 max-h-[420px] overflow-y-auto pr-1"></div>
+
+                    <!-- Quick Navigation -->
+                    <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <button type="button" onclick="stepCharacter(-1)" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-medium text-slate-700 transition">
+                            ← ตัวก่อนหน้า
+                        </button>
+                        <span id="selectedCharHint" class="text-xs font-semibold text-navy-900">ตัวอักษร: ก</span>
+                        <button type="button" onclick="stepCharacter(1)" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold transition">
+                            ถัดไป →
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Right Column: Drawing Canvas & Ink/Enhancement Controls (7 cols) -->
+                <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+
+                    <!-- Canvas Top Bar: Selected Character + Undo/Redo + Polish + Clear -->
+                    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                        <div class="flex items-center gap-3">
+                            <div id="activeCharBadge" class="w-12 h-12 rounded-xl bg-navy-900 text-white flex items-center justify-center text-2xl font-bold shadow-sm">
+                                ก
+                            </div>
+                            <div>
+                                <div class="text-sm font-bold text-navy-950">กระดานวาดลายมือ</div>
+                                <div id="activeCharStatus" class="text-xs text-slate-500">วาดด้วยเมาส์ ปากกา หรือนิ้วสัมผัส</div>
+                            </div>
+                        </div>
+
+                        <!-- Undo / Redo / Enhance / Clear -->
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button id="undoBtn" type="button" onclick="undoStroke()" disabled class="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none text-xs font-semibold text-slate-800 transition flex items-center gap-1" title="ย้อนกลับ (Ctrl+Z / Cmd+Z)">
+                                <span>↶ ย้อนกลับ</span>
+                            </button>
+                            <button id="redoBtn" type="button" onclick="redoStroke()" disabled class="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none text-xs font-semibold text-slate-800 transition flex items-center gap-1" title="ทำซ้ำ (Ctrl+Y / Cmd+Shift+Z)">
+                                <span>↷ ทำซ้ำ</span>
+                            </button>
+                            <button type="button" onclick="enhanceCurrentGlyph()" class="px-3 py-2 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 text-xs font-semibold transition flex items-center gap-1" title="ขัดเกลาเส้นให้เรียบเนียนและจัดกึ่งกลางอัตโนมัติ">
+                                <span>✦ ขัดเกลาขีด</span>
+                            </button>
+                            <button type="button" onclick="clearCurrentGlyph()" class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition">
+                                ล้างช่องนี้
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Canvas Container -->
+                    <div class="relative w-full h-72 sm:h-80 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 overflow-hidden select-none touch-none">
+                        <canvas id="drawCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+                        <div class="pointer-events-none absolute top-2.5 left-3 text-[11px] text-slate-400 bg-white/85 px-2 py-0.5 rounded border border-slate-200/80">
+                            เส้นประ: ระดับตัวอักษร / เส้นทึบ: Baseline
+                        </div>
+                        <div class="pointer-events-none absolute bottom-2.5 right-3 text-[11px] text-slate-500 bg-white/85 px-2.5 py-0.5 rounded border border-slate-200/80">
+                            คีย์ลัด: Ctrl+Z ย้อนกลับ · Ctrl+Y ทำซ้ำ
+                        </div>
+                    </div>
+
+                    <!-- Bottom Canvas Controls: Tool, Pen Size, Ink Color, Fade %, Ink Finish, Auto-Smooth -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 pt-1">
+
+                        <!-- Pen / Eraser & Color -->
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                            <div class="flex items-center justify-between text-xs font-semibold text-slate-700">
+                                <span>หัวปากกา &amp; สีหมึก</span>
+                                <div class="flex gap-1">
+                                    <button id="toolPenBtn" type="button" onclick="setDrawTool('pen')" class="px-2 py-0.5 rounded bg-navy-900 text-white text-[11px]">ปากกา</button>
+                                    <button id="toolEraserBtn" type="button" onclick="setDrawTool('eraser')" class="px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-700 text-[11px]">ยางลบ</button>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="setInkColor('#0F172A')" class="w-6 h-6 rounded-full bg-[#0F172A] ring-2 ring-offset-1 ring-slate-400" title="หมึกดำเข้ม"></button>
+                                <button type="button" onclick="setInkColor('#1D4ED8')" class="w-6 h-6 rounded-full bg-[#1D4ED8]" title="หมึกน้ำเงิน"></button>
+                                <button type="button" onclick="setInkColor('#1E3A8A')" class="w-6 h-6 rounded-full bg-[#1E3A8A]" title="หมึกกรมท่า"></button>
+                                <button type="button" onclick="setInkColor('#334155')" class="w-6 h-6 rounded-full bg-[#334155]" title="หมึกเทาเข้ม"></button>
+                                <input id="inkColorPicker" type="color" value="#0F172A" onchange="setInkColor(this.value)" class="w-7 h-7 rounded cursor-pointer border-0 bg-transparent p-0 ml-auto" title="เลือกสีอิสระ">
+                            </div>
+                        </div>
+
+                        <!-- Pen Thickness & Ink Finish -->
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                            <div class="flex items-center justify-between text-xs font-semibold text-slate-700">
+                                <span>ขนาดหัวปากกา</span>
+                                <span id="penSizeValue" class="text-navy-900 font-bold">7 px</span>
+                            </div>
+                            <input id="penSizeSlider" type="range" min="2" max="18" value="7" oninput="setPenSize(this.value)" class="w-full accent-slate-900 cursor-pointer">
+                            <div class="flex items-center justify-between gap-2 pt-0.5">
+                                <span class="text-[11px] text-slate-600 font-medium">ฟินิชหมึก:</span>
+                                <select id="inkFinishSelect" onchange="setInkFinish(this.value)" class="text-xs rounded-lg border border-slate-300 bg-white px-2 py-1 text-slate-800 focus:outline-none">
+                                    <option value="smooth">เรียบเนียน (Smooth)</option>
+                                    <option value="fountain">หมึกซึมปลายขีด (Fountain)</option>
+                                    <option value="pencil">ดินสอจางเบา (Pencil)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Ink Fade (0% - 85%) & Auto Smooth -->
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2 sm:col-span-2 xl:col-span-1">
+                            <div class="flex items-center justify-between text-xs font-semibold text-slate-700">
+                                <span>ระดับความเฟดของหมึก</span>
+                                <span id="inkFadeValue" class="text-gold-600 font-bold">0%</span>
+                            </div>
+                            <input id="inkFadeSlider" type="range" min="0" max="85" value="0" oninput="setInkFade(this.value)" class="w-full accent-amber-700 cursor-pointer">
+                            <label class="flex items-center gap-2 text-[11px] text-slate-700 font-medium cursor-pointer pt-0.5">
+                                <input id="autoSmoothCheckbox" type="checkbox" checked onchange="setAutoSmooth(this.checked)" class="rounded accent-slate-900">
+                                <span>ปรับเส้นให้เรียบอัตโนมัติขณะวาด</span>
+                            </label>
+                        </div>
+
+                    </div>
+
+                    <!-- Explicit Bottom Undo/Redo Bar for Easy Access -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+                        <div class="flex items-center gap-2">
+                            <button id="undoBtnBottom" type="button" onclick="undoStroke()" disabled class="px-3.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none font-semibold text-slate-800 transition">
+                                ↶ ย้อนกลับขีดล่าสุด
+                            </button>
+                            <button id="redoBtnBottom" type="button" onclick="redoStroke()" disabled class="px-3.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none font-semibold text-slate-800 transition">
+                                ↷ ทำซ้ำขีดที่ย้อนกลับ
+                            </button>
+                        </div>
+                        <button type="button" onclick="switchMode('print')" class="px-4 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold transition">
+                            ไปหน้าพิมพ์เอกสาร &amp; PDF →
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================== -->
+        <!-- MODE 2: DOCUMENT & FORMULA EDITOR + RANDOM MULTI-FONT A4 PDF        -->
+        <!-- =================================================================== -->
+        <section id="printSection" class="hidden space-y-6">
+
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+
+                <!-- Left Control Panel (5 cols) -->
+                <div class="xl:col-span-5 space-y-5">
+
+                    <!-- Card 1: Document Text & Math / Fraction Formula Helper -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-sm sm:text-base font-bold text-navy-950">เนื้อหาเอกสาร &amp; สูตรคณิตศาสตร์</h2>
+                            <button type="button" onclick="openFormulaModal()" class="px-3 py-1.5 rounded-lg bg-gold-500 hover:bg-gold-600 text-navy-950 text-xs font-semibold transition">
+                                + กรอกเศษส่วน / สูตร
+                            </button>
+                        </div>
+
+                        <!-- Quick Formula Insertion Buttons -->
+                        <div class="flex flex-wrap gap-1.5">
+                            <button type="button" onclick="insertSnippet('\\frac{a+b}{c}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-mono font-medium transition">
+                                \frac{บน}{ล่าง}
+                            </button>
+                            <button type="button" onclick="insertSnippet('^{2}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-mono font-medium transition">
+                                ^{ยก}
+                            </button>
+                            <button type="button" onclick="insertSnippet('_{i}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-mono font-medium transition">
+                                _{ห้อย}
+                            </button>
+                            <button type="button" onclick="insertSnippet('\\sqrt{x^2 + y^2}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-mono font-medium transition">
+                                \sqrt{ราก}
+                            </button>
+                        </div>
+
+                        <textarea id="documentTextInput" rows="8" oninput="scheduleRenderDocument()" placeholder="พิมพ์ข้อความหรือสูตรคณิตศาสตร์ที่นี่ เช่น \frac{dy}{dx} = 3x^{2} + 2x_{1} ..." class="w-full p-3 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:border-navy-700 text-sm leading-relaxed"></textarea>
+                    </div>
+
+                    <!-- Card 2: Student / Submission Header ("หัวกระดาษส่งอาจารย์") -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3.5">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                            <div>
+                                <h3 class="text-sm sm:text-base font-bold text-navy-950">หัวกระดาษส่งอาจารย์</h3>
+                                <p class="text-[11px] text-slate-500">กำหนดชื่อ/รหัสผู้ส่ง ตำแหน่งวาง และเลือกรูปแบบตัวอักษร</p>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="studentHeaderInput" class="block text-xs font-semibold text-slate-700 mb-1">ข้อความหัวกระดาษ (ชื่อ-นามสกุล / รหัสนักศึกษา / หัวข้อ)</label>
+                            <input id="studentHeaderInput" type="text" oninput="scheduleRenderDocument()" placeholder="เช่น นายสมชาย ใจดี รหัส 6601234567 — แบบฝึกหัดที่ 4" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:border-navy-700 text-sm">
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="headerPositionSelect" class="block text-xs font-semibold text-slate-700 mb-1">ตำแหน่งวางบนหัวกระดาษ</label>
+                                <select id="headerPositionSelect" onchange="scheduleRenderDocument()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm focus:outline-none focus:border-navy-700">
+                                    <option value="top-right" selected>มุมขวาบน (Top Right)</option>
+                                    <option value="top-left">มุมซ้ายบน (Top Left)</option>
+                                    <option value="top-center">กึ่งกลางด้านบน (Top Center)</option>
+                                    <option value="top-split">ซ้าย-ขวา (แบ่งบรรทัด/คั่นกลาง)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="headerRenderModeSelect" class="block text-xs font-semibold text-slate-700 mb-1">รูปแบบตัวอักษรของหัวข้อชื่อ</label>
+                                <select id="headerRenderModeSelect" onchange="scheduleRenderDocument()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-medium text-navy-950 focus:outline-none focus:border-navy-700">
+                                    <option value="handwriting" selected>ฟอนต์ลายมือตัวเอง (สุ่มตามชุดที่เลือก)</option>
+                                    <option value="plain">พิมพ์ตัวอักษรปกติ (พิมพ์เฉย ๆ)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                            <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                                <input id="headerFirstPageOnlyCheckbox" type="checkbox" checked onchange="scheduleRenderDocument()" class="rounded accent-slate-900 w-4 h-4">
+                                <span>แสดงเฉพาะแผ่นแรก (เหมาะสำหรับส่งอาจารย์)</span>
+                            </label>
+
+                            <div class="flex items-center gap-2 text-xs">
+                                <span class="text-slate-600 font-medium">ขนาดชื่อ:</span>
+                                <input id="headerFontSizeSlider" type="range" min="13" max="24" value="16" oninput="scheduleRenderDocument()" class="w-24 accent-slate-900">
+                                <span id="headerFontSizeLabel" class="font-bold text-navy-900 w-9 text-right">16px</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Card 3: Random Multi-Font Pool & Natural Jitter -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3.5">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm sm:text-base font-bold text-navy-950">การสุ่มฟอนต์ลายมือ (ไม่แสดงป้ายบอก)</h3>
+                            <button type="button" onclick="rerollRandomSeed()" class="px-3 py-1 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">
+                                ↻ สุ่มลำดับใหม่
+                            </button>
+                        </div>
+
+                        <div id="fontPoolSelectionList" class="flex flex-wrap gap-1.5"></div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                            <div>
+                                <label for="randomGranularitySelect" class="block text-xs font-semibold text-slate-700 mb-1">ระดับการสุ่มสลับฟอนต์</label>
+                                <select id="randomGranularitySelect" onchange="scheduleRenderDocument()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none">
+                                    <option value="char">สุ่มต่อตัวอักษร</option>
+                                    <option value="word" selected>สุ่มต่อคำ</option>
+                                    <option value="line">สุ่มต่อบรรทัด</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="docInkFadeSlider" class="block text-xs font-semibold text-slate-700 mb-1">
+                                    ความเฟดหมึกบนเอกสาร: <span id="docInkFadeLabel" class="text-gold-600 font-bold">0%</span>
+                                </label>
+                                <input id="docInkFadeSlider" type="range" min="0" max="85" value="0" oninput="scheduleRenderDocument()" class="w-full accent-amber-700 mt-2">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label for="baselineJitterSlider" class="block text-xs font-semibold text-slate-700 mb-1">
+                                    ความแกว่งแนวเส้น: <span id="baselineJitterLabel" class="font-bold">2.0px</span>
+                                </label>
+                                <input id="baselineJitterSlider" type="range" min="0" max="8" step="0.5" value="2" oninput="scheduleRenderDocument()" class="w-full accent-slate-900">
+                            </div>
+                            <div>
+                                <label for="rotationJitterSlider" class="block text-xs font-semibold text-slate-700 mb-1">
+                                    ความเอียงตัวอักษร: <span id="rotationJitterLabel" class="font-bold">1.5°</span>
+                                </label>
+                                <input id="rotationJitterSlider" type="range" min="0" max="6" step="0.5" value="1.5" oninput="scheduleRenderDocument()" class="w-full accent-slate-900">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Card 4: A4 Paper Style, Spacing & Export PDF -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3.5">
+                        <h3 class="text-sm sm:text-base font-bold text-navy-950">กระดาษ A4 &amp; การจัดหน้า PDF</h3>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="paperStyleSelect" class="block text-xs font-semibold text-slate-700 mb-1">รูปแบบกระดาษ A4</label>
+                                <select id="paperStyleSelect" onchange="scheduleRenderDocument()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none">
+                                    <option value="paper-plain">ขาวเรียบมาตรฐาน (Plain White)</option>
+                                    <option value="paper-lined" selected>มีเส้นบรรทัด (Lined Rule)</option>
+                                    <option value="paper-grid">ตารางกริด (Graph Grid)</option>
+                                    <option value="paper-dot">จุดไข่ปลา (Dot Grid)</option>
+                                    <option value="paper-ledger">สมุดบัญชี/มีเส้นขอบซ้าย (Margin Rule)</option>
+                                    <option value="paper-exam">กระดาษคำตอบ/บรรทัดกว้าง (Wide Rule)</option>
+                                    <option value="paper-sepia">โทนถนอมสายตา (Warm Sepia)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="glyphSizeSlider" class="block text-xs font-semibold text-slate-700 mb-1">
+                                    ขนาดตัวอักษร: <span id="glyphSizeLabel" class="font-bold">28px</span>
+                                </label>
+                                <input id="glyphSizeSlider" type="range" min="20" max="44" value="28" oninput="scheduleRenderDocument()" class="w-full accent-slate-900 mt-2">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label for="lineHeightSlider" class="block text-xs font-semibold text-slate-700 mb-1">
+                                    ระยะห่างบรรทัด: <span id="lineHeightLabel" class="font-bold">1.85</span>
+                                </label>
+                                <input id="lineHeightSlider" type="range" min="1.35" max="2.6" step="0.05" value="1.85" oninput="scheduleRenderDocument()" class="w-full accent-slate-900">
+                            </div>
+                            <div>
+                                <label for="pageMarginSlider" class="block text-xs font-semibold text-slate-700 mb-1">
+                                    ระยะขอบกระดาษ: <span id="pageMarginLabel" class="font-bold">20mm</span>
+                                </label>
+                                <input id="pageMarginSlider" type="range" min="12" max="36" value="20" oninput="scheduleRenderDocument()" class="w-full accent-slate-900">
+                            </div>
+                        </div>
+
+                        <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer pt-1">
+                            <input id="showPageNumbersCheckbox" type="checkbox" checked onchange="scheduleRenderDocument()" class="rounded accent-slate-900">
+                            <span>แสดงเลขหน้าด้านล่างกระดาษ A4</span>
+                        </label>
+
+                        <button id="exportPdfBtn" type="button" onclick="exportPagesToPdf()" class="w-full py-3 rounded-xl bg-navy-950 hover:bg-navy-800 text-white text-sm font-bold shadow-md transition flex items-center justify-center gap-2">
+                            <span>ส่งออกเป็นไฟล์ PDF (A4)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Right A4 Multi-Page Preview Stage (7 cols) -->
+                <div class="xl:col-span-7 space-y-4">
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 text-xs sm:text-sm font-bold text-navy-950">
+                            <span>ตัวอย่างเอกสาร A4</span>
+                            <span id="pageCountBadge" class="px-2.5 py-0.5 rounded-full bg-navy-50 text-navy-900 border border-navy-200 text-xs">1 หน้า</span>
+                        </div>
+                        <span class="text-xs text-slate-500">สุ่มลายมืออัตโนมัติโดยไม่แสดงป้ายกำกับชื่อชุดฟอนต์</span>
+                    </div>
+
+                    <div id="a4PreviewContainer" class="flex flex-col items-center gap-8 py-2"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Formula & Fraction Builder Modal -->
+    <div id="formulaModal" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-[1px] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="text-base font-bold text-navy-950">ตัวช่วยสร้างเศษส่วน &amp; สูตร</h3>
+                <button type="button" onclick="closeFormulaModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2">×</button>
+            </div>
+
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">ประเภทโครงสร้าง</label>
+                    <select id="formulaTypeSelect" onchange="toggleFormulaFields()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm">
+                        <option value="frac">เศษส่วนแนวตั้ง (\frac{บน}{ล่าง})</option>
+                        <option value="sup">เลขยกกำลัง / ตัวยก (^{...})</option>
+                        <option value="sub">ตัวห้อย (_{...})</option>
+                        <option value="sqrt">รากที่สอง (\sqrt{...})</option>
+                    </select>
+                </div>
+
+                <div id="formulaTopGroup">
+                    <label id="formulaTopLabel" class="block font-semibold text-slate-700 mb-1">ตัวเศษ / ข้อความด้านบน</label>
+                    <input id="formulaTopInput" type="text" placeholder="เช่น 3x + 1 หรือ ผลรวมคะแนน" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                </div>
+
+                <div id="formulaBottomGroup">
+                    <label id="formulaBottomLabel" class="block font-semibold text-slate-700 mb-1">ตัวส่วน / ข้อความด้านล่าง</label>
+                    <input id="formulaBottomInput" type="text" placeholder="เช่น 2 หรือ จำนวนทั้งหมด" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button type="button" onclick="closeFormulaModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">ยกเลิก</button>
+                <button type="button" onclick="applyFormulaFromModal()" class="px-4 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-xs font-semibold text-white">แทรกลงในเอกสาร</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =====================================================================
+        // CHARACTER SET DEFINITIONS (THAI, DIGITS, ENGLISH, MATH & SYMBOLS)
+        // =====================================================================
+        const CHAR_CATEGORIES = [
+            {
+                id: "thai_cons",
+                label: "พยัญชนะไทย",
+                chars: [
+                    "ก","ข","ฃ","ค","ฅ","ฆ","ง","จ","ฉ","ช","ซ","ฌ","ญ","ฎ","ฏ","ฐ","ฑ","ฒ","ณ",
+                    "ด","ต","ถ","ท","ธ","น","บ","ป","ผ","ฝ","พ","ฟ","ภ","ม","ย","ร","ฤ","ล","ฦ",
+                    "ว","ศ","ษ","ส","ห","ฬ","อ","ฮ"
+                ]
+            },
+            {
+                id: "thai_vowels",
+                label: "สระ & วรรณยุกต์",
+                chars: ["ะ","ั","า","ำ","ิ","ี","ึ","ื","ุ","ู","เ","แ","โ","ใ","ไ","็","่","้","๊","๋","์","ฯ","ๆ"]
+            },
+            {
+                id: "thai_num",
+                label: "เลขไทย",
+                chars: ["๐","๑","๒","๓","๔","๕","๖","๗","๘","๙"]
+            },
+            {
+                id: "arabic_num",
+                label: "เลขอารบิก",
+                chars: ["0","1","2","3","4","5","6","7","8","9"]
+            },
+            {
+                id: "eng_upper",
+                label: "อังกฤษ A-Z",
+                chars: ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z"]
+            },
+            {
+                id: "eng_lower",
+                label: "อังกฤษ a-z",
+                chars: ["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t","u","v","w","x","y","z"]
+            },
+            {
+                id: "math_sym",
+                label: "คณิตศาสตร์ & เครื่องหมาย",
+                chars: ["+","-","×","÷","=","≠","≈","<",">","≤","≥","±","√","∑","∏","∫","π","θ","α","β","∞","%","!","?",".",",",":",";","(",")","[","]","{","}","/"]
+            }
+        ];
+
+        const ALL_CHARS = Array.from(new Set(CHAR_CATEGORIES.flatMap(c => c.chars)));
+        const MAX_FONT_SETS = 20;
+        const STORAGE_KEY = "handwriting_studio_pro_state_v1";
+
+        // =====================================================================
+        // APPLICATION STATE
+        // =====================================================================
+        const state = {
+            mode: "draw",
+            fontSets: [],
+            activeFontSetId: null,
+            activeCategoryId: "thai_cons",
+            selectedChar: "ก",
+            drawTool: "pen",
+            inkColor: "#0F172A",
+            penSize: 7,
+            inkFade: 0, // 0 to 85 (%)
+            inkFinish: "smooth", // smooth | fountain | pencil
+            autoSmooth: true,
+            undoStack: [], // array of stroke arrays
+            redoStack: [], // array of stroke arrays
+            activeStroke: null,
+            isDrawing: false,
+
+            // Document & A4 settings
+            documentText: "",
+            studentHeaderText: "",
+            headerPosition: "top-right",
+            headerRenderMode: "handwriting", // handwriting | plain
+            headerFirstPageOnly: true,
+            headerFontSize: 16,
+            selectedFontPoolIds: [],
+            randomGranularity: "word", // char | word | line
+            randomSeed: Date.now() % 1000000,
+            docInkFade: 0,
+            baselineJitter: 2.0,
+            rotationJitter: 1.5,
+            paperStyle: "paper-lined",
+            glyphSize: 28,
+            lineHeight: 1.85,
+            pageMargin: 20,
+            showPageNumbers: true
+        };
+
+        let renderTimer = null;
+
+        // =====================================================================
+        // TOAST & PAYLOAD HELPERS
+        // =====================================================================
+        function showToast(message, tone = "info") {
+            const el = document.getElementById("toastBanner");
+            if (!el) return;
+            el.textContent = message;
+            el.className = "fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium transition-all duration-200 " + (
+                tone === "err" ? "bg-rose-950 text-rose-100 border-rose-700" :
+                tone === "warn" ? "bg-amber-950 text-amber-100 border-amber-700" :
+                "bg-navy-950 text-white border-navy-700"
+            );
+            el.classList.remove("hidden");
+            clearTimeout(el._hideTimer);
+            el._hideTimer = setTimeout(() => {
+                el.classList.add("hidden");
+            }, 3200);
+        }
+
+        function createEmptyGlyphMap() {
+            return {};
+        }
+
+        function createFontSet(name) {
+            return {
+                id: "fs_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7),
+                name: name || "ชุดลายมือใหม่",
+                glyphs: createEmptyGlyphMap()
+            };
+        }
+
+        function getActiveFontSet() {
+            return state.fontSets.find(s => s.id === state.activeFontSetId) || state.fontSets[0] || null;
+        }
+
+        function collectProjectPayload() {
+            syncCurrentCanvasIntoActiveGlyph(false);
+            return {
+                version: 1,
+                fontSets: state.fontSets,
+                activeFontSetId: state.activeFontSetId,
+                selectedChar: state.selectedChar,
+                inkColor: state.inkColor,
+                penSize: state.penSize,
+                inkFade: state.inkFade,
+                inkFinish: state.inkFinish,
+                autoSmooth: state.autoSmooth,
+                documentText: document.getElementById("documentTextInput")?.value ?? state.documentText,
+                studentHeaderText: document.getElementById("studentHeaderInput")?.value ?? state.studentHeaderText,
+                headerPosition: document.getElementById("headerPositionSelect")?.value ?? state.headerPosition,
+                headerRenderMode: document.getElementById("headerRenderModeSelect")?.value ?? state.headerRenderMode,
+                headerFirstPageOnly: document.getElementById("headerFirstPageOnlyCheckbox")?.checked ?? state.headerFirstPageOnly,
+                headerFontSize: Number(document.getElementById("headerFontSizeSlider")?.value ?? state.headerFontSize),
+                selectedFontPoolIds: state.selectedFontPoolIds,
+                randomGranularity: document.getElementById("randomGranularitySelect")?.value ?? state.randomGranularity,
+                docInkFade: Number(document.getElementById("docInkFadeSlider")?.value ?? state.docInkFade),
+                baselineJitter: Number(document.getElementById("baselineJitterSlider")?.value ?? state.baselineJitter),
+                rotationJitter: Number(document.getElementById("rotationJitterSlider")?.value ?? state.rotationJitter),
+                paperStyle: document.getElementById("paperStyleSelect")?.value ?? state.paperStyle,
+                glyphSize: Number(document.getElementById("glyphSizeSlider")?.value ?? state.glyphSize),
+                lineHeight: Number(document.getElementById("lineHeightSlider")?.value ?? state.lineHeight),
+                pageMargin: Number(document.getElementById("pageMarginSlider")?.value ?? state.pageMargin),
+                showPageNumbers: document.getElementById("showPageNumbersCheckbox")?.checked ?? state.showPageNumbers
+            };
+        }
+
+        function saveProjectToLocalStorage(payload = null) {
+            try {
+                const data = payload || collectProjectPayload();
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+            } catch (err) {
+                console.warn("localStorage save failed:", err);
+            }
+        }
+
+        function applyProjectPayload(data) {
+            if (!data || !Array.isArray(data.fontSets) || data.fontSets.length === 0) return false;
+            state.fontSets = data.fontSets.slice(0, MAX_FONT_SETS).map((fs, idx) => ({
+                id: fs.id || ("fs_" + idx + "_" + Math.random().toString(36).slice(2, 6)),
+                name: fs.name || ("ชุดลายมือ #" + (idx + 1)),
+                glyphs: fs.glyphs && typeof fs.glyphs === "object" ? fs.glyphs : {}
+            }));
+            state.activeFontSetId = state.fontSets.some(s => s.id === data.activeFontSetId)
+                ? data.activeFontSetId
+                : state.fontSets[0].id;
+            state.selectedChar = ALL_CHARS.includes(data.selectedChar) ? data.selectedChar : "ก";
+            state.inkColor = data.inkColor || "#0F172A";
+            state.penSize = Number(data.penSize) || 7;
+            state.inkFade = Math.min(85, Math.max(0, Number(data.inkFade) || 0));
+            state.inkFinish = ["smooth", "fountain", "pencil"].includes(data.inkFinish) ? data.inkFinish : "smooth";
+            state.autoSmooth = data.autoSmooth !== false;
+
+            state.documentText = typeof data.documentText === "string" ? data.documentText : "";
+            state.studentHeaderText = typeof data.studentHeaderText === "string" ? data.studentHeaderText : "";
+            state.headerPosition = data.headerPosition || "top-right";
+            state.headerRenderMode = ["handwriting", "plain"].includes(data.headerRenderMode) ? data.headerRenderMode : "handwriting";
+            state.headerFirstPageOnly = data.headerFirstPageOnly !== false;
+            state.headerFontSize = Number(data.headerFontSize) || 16;
+            state.randomGranularity = ["char", "word", "line"].includes(data.randomGranularity) ? data.randomGranularity : "word";
+            state.docInkFade = Math.min(85, Math.max(0, Number(data.docInkFade) || 0));
+            state.baselineJitter = Number(data.baselineJitter) >= 0 ? Number(data.baselineJitter) : 2.0;
+            state.rotationJitter = Number(data.rotationJitter) >= 0 ? Number(data.rotationJitter) : 1.5;
+            state.paperStyle = data.paperStyle || "paper-lined";
+            state.glyphSize = Number(data.glyphSize) || 28;
+            state.lineHeight = Number(data.lineHeight) || 1.85;
+            state.pageMargin = Number(data.pageMargin) || 20;
+            state.showPageNumbers = data.showPageNumbers !== false;
+
+            const validIds = new Set(state.fontSets.map(s => s.id));
+            state.selectedFontPoolIds = Array.isArray(data.selectedFontPoolIds)
+                ? data.selectedFontPoolIds.filter(id => validIds.has(id))
+                : state.fontSets.map(s => s.id);
+            if (state.selectedFontPoolIds.length === 0) {
+                state.selectedFontPoolIds = state.fontSets.map(s => s.id);
+            }
+
+            syncInputsFromState();
+            loadGlyphIntoCanvas(state.selectedChar);
+            renderFontSetBar();
+            renderCharacterPalette();
+            renderFontPoolSelector();
+            scheduleRenderDocument();
+            return true;
+        }
+
+        function loadProjectFromLocalStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return false;
+                const parsed = JSON.parse(raw);
+                return applyProjectPayload(parsed);
+            } catch (err) {
+                console.warn("localStorage load failed:", err);
+                return false;
+            }
+        }
+
+        function syncInputsFromState() {
+            const setVal = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.value = val;
+            };
+            const setChk = (id, checked) => {
+                const el = document.getElementById(id);
+                if (el) el.checked = checked;
+            };
+
+            setVal("inkColorPicker", state.inkColor);
+            setVal("penSizeSlider", state.penSize);
+            setVal("inkFadeSlider", state.inkFade);
+            setVal("inkFinishSelect", state.inkFinish);
+            setChk("autoSmoothCheckbox", state.autoSmooth);
+
+            setVal("documentTextInput", state.documentText);
+            setVal("studentHeaderInput", state.studentHeaderText);
+            setVal("headerPositionSelect", state.headerPosition);
+            setVal("headerRenderModeSelect", state.headerRenderMode);
+            setChk("headerFirstPageOnlyCheckbox", state.headerFirstPageOnly);
+            setVal("headerFontSizeSlider", state.headerFontSize);
+
+            setVal("randomGranularitySelect", state.randomGranularity);
+            setVal("docInkFadeSlider", state.docInkFade);
+            setVal("baselineJitterSlider", state.baselineJitter);
+            setVal("rotationJitterSlider", state.rotationJitter);
+            setVal("paperStyleSelect", state.paperStyle);
+            setVal("glyphSizeSlider", state.glyphSize);
+            setVal("lineHeightSlider", state.lineHeight);
+            setVal("pageMarginSlider", state.pageMargin);
+            setChk("showPageNumbersCheckbox", state.showPageNumbers);
+
+            updateInkLabels();
+        }
+
+        function updateInkLabels() {
+            const penVal = document.getElementById("penSizeValue");
+            const fadeVal = document.getElementById("inkFadeValue");
+            if (penVal) penVal.textContent = state.penSize + " px";
+            if (fadeVal) fadeVal.textContent = state.inkFade + "%";
+        }
+
+        // =====================================================================
+        // MODE SWITCHING & JSON IMPORT/EXPORT
+        // =====================================================================
+        function switchMode(mode) {
+            if (state.mode === "draw" && mode !== "draw") {
+                syncCurrentCanvasIntoActiveGlyph(true);
+            }
+            state.mode = mode;
+            const drawSec = document.getElementById("drawSection");
+            const printSec = document.getElementById("printSection");
+            const btnDraw = document.getElementById("tabBtnDraw");
+            const btnPrint = document.getElementById("tabBtnPrint");
+
+            if (mode === "draw") {
+                drawSec.classList.remove("hidden");
+                printSec.classList.add("hidden");
+                btnDraw.className = "px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-navy-950 shadow-sm";
+                btnPrint.className = "px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-300 hover:text-white";
+                requestAnimationFrame(() => {
+                    resizeCanvasAndRedraw();
+                });
+            } else {
+                drawSec.classList.add("hidden");
+                printSec.classList.remove("hidden");
+                btnPrint.className = "px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-navy-950 shadow-sm";
+                btnDraw.className = "px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-300 hover:text-white";
+                renderFontPoolSelector();
+                renderDocumentPages();
+            }
+        }
+
+        function exportProjectJson() {
+            const payload = collectProjectPayload();
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "handwriting-studio-pro.json";
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast("ส่งออกไฟล์ JSON เรียบร้อยแล้ว");
+        }
+
+        function importProjectJson(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (applyProjectPayload(parsed)) {
+                        saveProjectToLocalStorage(parsed);
+                        showToast("นำเข้าโปรเจกต์ JSON สำเร็จแล้ว");
+                    } else {
+                        showToast("รูปแบบไฟล์ JSON ไม่ถูกต้อง", "err");
+                    }
+                } catch (err) {
+                    showToast("ไม่สามารถอ่านไฟล์ JSON ได้", "err");
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = "";
+        }
+
+        // =====================================================================
+        // FONT SET MANAGEMENT (UP TO 20 SETS)
+        // =====================================================================
+        function addNewFontSet(customName = null) {
+            if (state.fontSets.length >= MAX_FONT_SETS) {
+                showToast("สร้างชุดฟอนต์ได้สูงสุด " + MAX_FONT_SETS + " ชุดครับ", "warn");
+                return null;
+            }
+            syncCurrentCanvasIntoActiveGlyph(false);
+            const index = state.fontSets.length + 1;
+            const newSet = createFontSet(customName || ("ชุดลายมือ #" + index));
+            state.fontSets.push(newSet);
+            state.activeFontSetId = newSet.id;
+            if (!state.selectedFontPoolIds.includes(newSet.id)) {
+                state.selectedFontPoolIds.push(newSet.id);
+            }
+            loadGlyphIntoCanvas(state.selectedChar);
+            renderFontSetBar();
+            renderCharacterPalette();
+            renderFontPoolSelector();
+            saveProjectToLocalStorage();
+            showToast("เพิ่ม " + newSet.name + " แล้ว");
+            return newSet;
+        }
+
+        function selectFontSet(setId) {
+            if (setId === state.activeFontSetId) return;
+            syncCurrentCanvasIntoActiveGlyph(false);
+            state.activeFontSetId = setId;
+            loadGlyphIntoCanvas(state.selectedChar);
+            renderFontSetBar();
+            renderCharacterPalette();
+            saveProjectToLocalStorage();
+        }
+
+        function updateActiveFontSetName(newName) {
+            const active = getActiveFontSet();
+            if (!active) return;
+            active.name = newName;
+            renderFontSetBar();
+            renderFontPoolSelector();
+            saveProjectToLocalStorage();
+        }
+
+        function duplicateActiveFontSet() {
+            if (state.fontSets.length >= MAX_FONT_SETS) {
+                showToast("ครบจำนวนสูงสุด " + MAX_FONT_SETS + " ชุดแล้วครับ", "warn");
+                return;
+            }
+            const active = getActiveFontSet();
+            if (!active) return;
+            syncCurrentCanvasIntoActiveGlyph(false);
+            const copy = {
+                id: "fs_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+                name: (active.name || "ชุดลายมือ") + " (สำเนา)",
+                glyphs: JSON.parse(JSON.stringify(active.glyphs || {}))
+            };
+            state.fontSets.push(copy);
+            state.activeFontSetId = copy.id;
+            state.selectedFontPoolIds.push(copy.id);
+            loadGlyphIntoCanvas(state.selectedChar);
+            renderFontSetBar();
+            renderCharacterPalette();
+            renderFontPoolSelector();
+            saveProjectToLocalStorage();
+            showToast("ทำสำเนาชุดลายมือเรียบร้อยแล้ว");
+        }
+
+        function deleteActiveFontSet() {
+            if (state.fontSets.length <= 1) {
+                showToast("ต้องมีชุดลายมืออย่างน้อย 1 ชุดครับ", "warn");
+                return;
+            }
+            const idx = state.fontSets.findIndex(s => s.id === state.activeFontSetId);
+            if (idx === -1) return;
+            const removed = state.fontSets[idx];
+            state.fontSets.splice(idx, 1);
+            state.selectedFontPoolIds = state.selectedFontPoolIds.filter(id => id !== removed.id);
+            if (state.selectedFontPoolIds.length === 0 && state.fontSets[0]) {
+                state.selectedFontPoolIds.push(state.fontSets[0].id);
+            }
+            const nextSet = state.fontSets[Math.max(0, idx - 1)] || state.fontSets[0];
+            state.activeFontSetId = nextSet.id;
+            loadGlyphIntoCanvas(state.selectedChar);
+            renderFontSetBar();
+            renderCharacterPalette();
+            renderFontPoolSelector();
+            scheduleRenderDocument();
+            saveProjectToLocalStorage();
+            showToast("ลบ \"" + removed.name + "\" แล้ว");
+        }
+
+        function countDrawnCharsInSet(fontSet) {
+            if (!fontSet || !fontSet.glyphs) return 0;
+            let count = 0;
+            for (const ch of ALL_CHARS) {
+                const strokes = fontSet.glyphs[ch];
+                if (Array.isArray(strokes) && strokes.length > 0) count++;
+            }
+            return count;
+        }
+
+        function renderFontSetBar() {
+            const listEl = document.getElementById("fontSetTabsList");
+            const badgeEl = document.getElementById("fontSetCountBadge");
+            const nameInput = document.getElementById("activeFontSetNameInput");
+            const progBar = document.getElementById("fontSetProgressBar");
+            const progText = document.getElementById("fontSetProgressText");
+
+            const active = getActiveFontSet();
+            if (badgeEl) badgeEl.textContent = state.fontSets.length + " / " + MAX_FONT_SETS + " ชุด";
+            if (nameInput && active && document.activeElement !== nameInput) {
+                nameInput.value = active.name || "";
+            }
+
+            if (active && progBar && progText) {
+                const drawn = countDrawnCharsInSet(active);
+                const pct = Math.round((drawn / ALL_CHARS.length) * 100);
+                progBar.style.width = pct + "%";
+                progText.textContent = drawn + " / " + ALL_CHARS.length + " ตัว (" + pct + "%)";
+            }
+
+            if (!listEl) return;
+            listEl.innerHTML = "";
+            state.fontSets.forEach((fs, index) => {
+                const isActive = fs.id === state.activeFontSetId;
+                const drawnCount = countDrawnCharsInSet(fs);
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.onclick = () => selectFontSet(fs.id);
+                btn.className = "px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-2 " + (
+                    isActive
+                        ? "bg-navy-900 text-white border-navy-900 shadow-sm"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                );
+                btn.innerHTML = `
+                    <span>${index + 1}. ${escapeHtml(fs.name || ("ชุด #" + (index + 1)))}</span>
+                    <span class="px-1.5 py-0.2 rounded-md text-[10px] ${isActive ? "bg-gold-500 text-navy-950 font-bold" : "bg-white text-slate-500 border border-slate-200"}">${drawnCount}</span>
+                `;
+                listEl.appendChild(btn);
+            });
+        }
+
+        // =====================================================================
+        // CHARACTER PALETTE & CATEGORY FILTERING
+        // =====================================================================
+        function renderCharacterPalette() {
+            const catContainer = document.getElementById("charCategoryTabs");
+            const gridContainer = document.getElementById("characterGrid");
+            const activeSet = getActiveFontSet();
+
+            if (catContainer) {
+                catContainer.innerHTML = "";
+                CHAR_CATEGORIES.forEach(cat => {
+                    const isSel = cat.id === state.activeCategoryId;
+                    const btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.onclick = () => {
+                        state.activeCategoryId = cat.id;
+                        renderCharacterPalette();
+                    };
+                    btn.className = "px-2.5 py-1 rounded-lg text-[11px] font-semibold transition " + (
+                        isSel ? "bg-navy-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    );
+                    btn.textContent = cat.label;
+                    catContainer.appendChild(btn);
+                });
+            }
+
+            if (!gridContainer) return;
+            const currentCat = CHAR_CATEGORIES.find(c => c.id === state.activeCategoryId) || CHAR_CATEGORIES[0];
+            gridContainer.innerHTML = "";
+
+            currentCat.chars.forEach(ch => {
+                const isSelected = ch === state.selectedChar;
+                const hasGlyph = !!(activeSet && Array.isArray(activeSet.glyphs?.[ch]) && activeSet.glyphs[ch].length > 0);
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.onclick = () => selectCharacterToDraw(ch);
+                btn.className = "relative h-10 rounded-xl border text-sm font-bold flex items-center justify-center transition " + (
+                    isSelected
+                        ? "bg-navy-900 text-white border-navy-900 ring-2 ring-gold-500"
+                        : "bg-white text-slate-800 border-slate-200 hover:bg-slate-50"
+                );
+                btn.innerHTML = `
+                    <span>${escapeHtml(ch)}</span>
+                    ${hasGlyph ? `<span class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${isSelected ? "bg-gold-400" : "bg-gold-500"}"></span>` : ""}
+                `;
+                gridContainer.appendChild(btn);
+            });
+
+            updateSelectedCharHeaders();
+        }
+
+        function selectCharacterToDraw(ch) {
+            if (ch === state.selectedChar) return;
+            syncCurrentCanvasIntoActiveGlyph(false);
+            state.selectedChar = ch;
+            loadGlyphIntoCanvas(ch);
+            renderCharacterPalette();
+            saveProjectToLocalStorage();
+        }
+
+        function stepCharacter(delta) {
+            const idx = ALL_CHARS.indexOf(state.selectedChar);
+            const nextIdx = (idx + delta + ALL_CHARS.length) % ALL_CHARS.length;
+            const nextChar = ALL_CHARS[nextIdx];
+            const cat = CHAR_CATEGORIES.find(c => c.chars.includes(nextChar));
+            if (cat) state.activeCategoryId = cat.id;
+            selectCharacterToDraw(nextChar);
+        }
+
+        function updateSelectedCharHeaders() {
+            const badge = document.getElementById("activeCharBadge");
+            const hint = document.getElementById("selectedCharHint");
+            const status = document.getElementById("activeCharStatus");
+            const activeSet = getActiveFontSet();
+            const hasGlyph = !!(activeSet && Array.isArray(activeSet.glyphs?.[state.selectedChar]) && activeSet.glyphs[state.selectedChar].length > 0);
+
+            if (badge) badge.textContent = state.selectedChar;
+            if (hint) hint.textContent = "ตัวอักษร: " + state.selectedChar;
+            if (status) {
+                status.textContent = hasGlyph
+                    ? `บันทึกใน "${activeSet.name}" แล้ว (${activeSet.glyphs[state.selectedChar].length} ขีด)`
+                    : `ยังไม่ได้เขียนใน "${activeSet ? activeSet.name : ""}" — เริ่มวาดได้เลย`;
+            }
+        }
+
+        // =====================================================================
+        // DRAWING CANVAS, UNDO / REDO, INK FADE & STROKE ENHANCER
+        // =====================================================================
+        function getCanvasEl() {
+            return document.getElementById("drawCanvas");
+        }
+
+        function resizeCanvasAndRedraw() {
+            const canvas = getCanvasEl();
+            if (!canvas || !canvas.parentElement) return;
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const w = Math.max(240, Math.floor(rect.width));
+            const h = Math.max(220, Math.floor(rect.height));
+
+            if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+                canvas.width = Math.floor(w * dpr);
+                canvas.height = Math.floor(h * dpr);
+            }
+            const ctx = canvas.getContext("2d");
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            redrawCanvas(w, h);
+        }
+
+        function getCurrentStrokes() {
+            const combined = [...state.undoStack];
+            if (state.activeStroke && state.activeStroke.points && state.activeStroke.points.length > 0) {
+                combined.push(state.activeStroke);
+            }
+            return combined;
+        }
+
+        function loadGlyphIntoCanvas(ch) {
+            const activeSet = getActiveFontSet();
+            const saved = activeSet?.glyphs?.[ch];
+            state.undoStack = Array.isArray(saved) ? JSON.parse(JSON.stringify(saved)) : [];
+            state.redoStack = [];
+            state.activeStroke = null;
+            state.isDrawing = false;
+            updateUndoRedoButtons();
+            updateSelectedCharHeaders();
+            resizeCanvasAndRedraw();
+        }
+
+        function syncCurrentCanvasIntoActiveGlyph(triggerDocumentUpdate = false) {
+            const activeSet = getActiveFontSet();
+            if (!activeSet) return;
+            if (!activeSet.glyphs) activeSet.glyphs = {};
+            if (state.undoStack.length > 0) {
+                activeSet.glyphs[state.selectedChar] = JSON.parse(JSON.stringify(state.undoStack));
+            } else {
+                delete activeSet.glyphs[state.selectedChar];
+            }
+            renderFontSetBar();
+            renderCharacterPalette();
+            if (triggerDocumentUpdate) {
+                scheduleRenderDocument();
+            }
+        }
+
+        function updateUndoRedoButtons() {
+            const canUndo = state.undoStack.length > 0;
+            const canRedo = state.redoStack.length > 0;
+            ["undoBtn", "undoBtnBottom"].forEach(id => {
+                const btn = document.getElementById(id);
+                if (btn) btn.disabled = !canUndo;
+            });
+            ["redoBtn", "redoBtnBottom"].forEach(id => {
+                const btn = document.getElementById(id);
+                if (btn) btn.disabled = !canRedo;
+            });
+        }
+
+        function undoStroke() {
+            if (state.undoStack.length === 0) return;
+            const popped = state.undoStack.pop();
+            state.redoStack.push(popped);
+            updateUndoRedoButtons();
+            syncCurrentCanvasIntoActiveGlyph(true);
+            saveProjectToLocalStorage();
+            resizeCanvasAndRedraw();
+        }
+
+        function redoStroke() {
+            if (state.redoStack.length === 0) return;
+            const restored = state.redoStack.pop();
+            state.undoStack.push(restored);
+            updateUndoRedoButtons();
+            syncCurrentCanvasIntoActiveGlyph(true);
+            saveProjectToLocalStorage();
+            resizeCanvasAndRedraw();
+        }
+
+        function clearCurrentGlyph() {
+            if (state.undoStack.length === 0 && !state.activeStroke) return;
+            state.redoStack = [];
+            state.undoStack = [];
+            state.activeStroke = null;
+            updateUndoRedoButtons();
+            syncCurrentCanvasIntoActiveGlyph(true);
+            saveProjectToLocalStorage();
+            resizeCanvasAndRedraw();
+            showToast("ล้างตัวอักษร \"" + state.selectedChar + "\" แล้ว");
+        }
+
+        function smoothPointsArray(points, passes = 2) {
+            if (!Array.isArray(points) || points.length < 3) return points;
+            let pts = points.map(p => ({ x: p.x, y: p.y }));
+            for (let pass = 0; pass < passes; pass++) {
+                const next = [pts[0]];
+                for (let i = 1; i < pts.length - 1; i++) {
+                    next.push({
+                        x: pts[i - 1].x * 0.25 + pts[i].x * 0.5 + pts[i + 1].x * 0.25,
+                        y: pts[i - 1].y * 0.25 + pts[i].y * 0.5 + pts[i + 1].y * 0.25
+                    });
+                }
+                next.push(pts[pts.length - 1]);
+                pts = next;
+            }
+            return pts;
+        }
+
+        function enhanceCurrentGlyph() {
+            if (state.undoStack.length === 0) {
+                showToast("ยังไม่มีเส้นลายมือให้ขัดเกลาครับ", "warn");
+                return;
+            }
+            state.redoStack = [];
+            // Smooth every stroke and normalize vertical/horizontal balance gently
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            const smoothedStrokes = state.undoStack.map(stroke => {
+                if (stroke.tool === "eraser") return stroke;
+                const pts = smoothPointsArray(stroke.points, 2);
+                for (const p of pts) {
+                    if (p.x < minX) minX = p.x;
+                    if (p.y < minY) minY = p.y;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.y > maxY) maxY = p.y;
+                }
+                return { ...stroke, points: pts };
+            });
+
+            const canvas = getCanvasEl();
+            const rect = canvas?.getBoundingClientRect();
+            const w = rect?.width || 400;
+            const h = rect?.height || 280;
+
+            if (isFinite(minX) && isFinite(maxX) && maxX > minX) {
+                const centerX = (minX + maxX) / 2;
+                const shiftX = (w * 0.5 - centerX) * 0.45;
+                smoothedStrokes.forEach(st => {
+                    if (st.tool !== "eraser" && Array.isArray(st.points)) {
+                        st.points = st.points.map(p => ({ x: p.x + shiftX, y: p.y }));
+                    }
+                });
+            }
+
+            state.undoStack = smoothedStrokes;
+            updateUndoRedoButtons();
+            syncCurrentCanvasIntoActiveGlyph(true);
+            saveProjectToLocalStorage();
+            resizeCanvasAndRedraw();
+            showToast("ขัดเกลาเส้นให้เรียบเนียนและสมดุลแล้ว (กดย้อนกลับได้หากต้องการ)");
+        }
+
+        function setDrawTool(tool) {
+            state.drawTool = tool;
+            const penBtn = document.getElementById("toolPenBtn");
+            const eraserBtn = document.getElementById("toolEraserBtn");
+            if (penBtn && eraserBtn) {
+                if (tool === "pen") {
+                    penBtn.className = "px-2 py-0.5 rounded bg-navy-900 text-white text-[11px]";
+                    eraserBtn.className = "px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-700 text-[11px]";
+                } else {
+                    eraserBtn.className = "px-2 py-0.5 rounded bg-rose-600 text-white text-[11px]";
+                    penBtn.className = "px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-700 text-[11px]";
+                }
+            }
+        }
+
+        function setInkColor(color) {
+            state.inkColor = color;
+            const picker = document.getElementById("inkColorPicker");
+            if (picker) picker.value = color;
+            setDrawTool("pen");
+            saveProjectToLocalStorage();
+        }
+
+        function setPenSize(val) {
+            state.penSize = Number(val) || 7;
+            updateInkLabels();
+            saveProjectToLocalStorage();
+        }
+
+        function setInkFade(val) {
+            state.inkFade = Math.min(85, Math.max(0, Number(val) || 0));
+            updateInkLabels();
+            resizeCanvasAndRedraw();
+            saveProjectToLocalStorage();
+        }
+
+        function setInkFinish(finish) {
+            state.inkFinish = finish;
+            resizeCanvasAndRedraw();
+            saveProjectToLocalStorage();
+        }
+
+        function setAutoSmooth(checked) {
+            state.autoSmooth = !!checked;
+            saveProjectToLocalStorage();
+        }
+
+        function drawGuidesOnContext(ctx, w, h) {
+            ctx.save();
+            const topGuide = h * 0.24;
+            const midGuide = h * 0.48;
+            const baseGuide = h * 0.76;
+
+            ctx.setLineDash([5, 5]);
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
+            ctx.beginPath();
+            ctx.moveTo(16, topGuide);
+            ctx.lineTo(w - 16, topGuide);
+            ctx.moveTo(16, midGuide);
+            ctx.lineTo(w - 16, midGuide);
+            ctx.stroke();
+
+            ctx.setLineDash([]);
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = "rgba(180, 83, 9, 0.45)";
+            ctx.beginPath();
+            ctx.moveTo(16, baseGuide);
+            ctx.lineTo(w - 16, baseGuide);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function renderStrokeOnContext(ctx, stroke, overrideFade = null, scaleX = 1, scaleY = 1, offsetX = 0, offsetY = 0) {
+            if (!stroke || !Array.isArray(stroke.points) || stroke.points.length === 0) return;
+            const pts = stroke.points.map(p => ({
+                x: p.x * scaleX + offsetX,
+                y: p.y * scaleY + offsetY
+            }));
+
+            ctx.save();
+            if (stroke.tool === "eraser") {
+                ctx.globalCompositeOperation = "destination-out";
+                ctx.strokeStyle = "rgba(0,0,0,1)";
+                ctx.lineWidth = (stroke.size || 14) * scaleX * 1.4;
+                ctx.lineCap = "round";
+                ctx.lineJoin = "round";
+                ctx.beginPath();
+                ctx.moveTo(pts[0].x, pts[0].y);
+                for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+                if (pts.length === 1) ctx.lineTo(pts[0].x + 0.1, pts[0].y + 0.1);
+                ctx.stroke();
+                ctx.restore();
+                return;
+            }
+
+            const fadePct = overrideFade !== null ? overrideFade : (stroke.fade ?? state.inkFade ?? 0);
+            const baseAlpha = Math.max(0.12, 1 - (fadePct / 100));
+            const finish = stroke.finish || state.inkFinish || "smooth";
+            const baseSize = Math.max(1.2, (stroke.size || 7) * scaleX);
+
+            ctx.strokeStyle = stroke.color || "#0F172A";
+            ctx.fillStyle = stroke.color || "#0F172A";
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+
+            if (pts.length === 1) {
+                ctx.globalAlpha = baseAlpha;
+                ctx.beginPath();
+                ctx.arc(pts[0].x, pts[0].y, baseSize * 0.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+                return;
+            }
+
+            if (finish === "fountain") {
+                for (let i = 1; i < pts.length; i++) {
+                    const p0 = pts[i - 1];
+                    const p1 = pts[i];
+                    const dx = p1.x - p0.x;
+                    const dy = p1.y - p0.y;
+                    const speed = Math.hypot(dx, dy);
+                    const angleFactor = Math.abs(dy) / Math.max(1, speed);
+                    const dynamicWidth = baseSize * (0.65 + angleFactor * 0.75) * Math.max(0.65, 1 - speed * 0.012);
+                    ctx.globalAlpha = baseAlpha;
+                    ctx.lineWidth = Math.max(1.2, dynamicWidth);
+                    ctx.beginPath();
+                    ctx.moveTo(p0.x, p0.y);
+                    ctx.lineTo(p1.x, p1.y);
+                    ctx.stroke();
+                }
+            } else if (finish === "pencil") {
+                ctx.globalAlpha = baseAlpha * 0.55;
+                ctx.lineWidth = Math.max(1.2, baseSize * 0.9);
+                ctx.beginPath();
+                ctx.moveTo(pts[0].x, pts[0].y);
+                for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+                ctx.stroke();
+
+                ctx.globalAlpha = baseAlpha * 0.25;
+                ctx.lineWidth = Math.max(1, baseSize * 1.35);
+                ctx.beginPath();
+                ctx.moveTo(pts[0].x + 0.6, pts[0].y + 0.5);
+                for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x + 0.6, pts[i].y + 0.5);
+                ctx.stroke();
+            } else {
+                ctx.globalAlpha = baseAlpha;
+                ctx.lineWidth = baseSize;
+                ctx.beginPath();
+                ctx.moveTo(pts[0].x, pts[0].y);
+                for (let i = 1; i < pts.length - 1; i++) {
+                    const midX = (pts[i].x + pts[i + 1].x) * 0.5;
+                    const midY = (pts[i].y + pts[i + 1].y) * 0.5;
+                    ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+                }
+                const last = pts[pts.length - 1];
+                ctx.lineTo(last.x, last.y);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        function redrawCanvas(logicalW = null, logicalH = null) {
+            const canvas = getCanvasEl();
+            if (!canvas) return;
+            const rect = canvas.getBoundingClientRect();
+            const w = logicalW || rect.width || 400;
+            const h = logicalH || rect.height || 280;
+            const ctx = canvas.getContext("2d");
+            ctx.clearRect(0, 0, w, h);
+            drawGuidesOnContext(ctx, w, h);
+
+            const strokes = getCurrentStrokes();
+            strokes.forEach(st => renderStrokeOnContext(ctx, st, null, 1, 1, 0, 0));
+        }
+
+        function getPointerPosOnCanvas(e, canvas) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: e.clientX - rect.left,
+                y: e.clientY - rect.top
+            };
+        }
+
+        function initCanvasEvents() {
+            const canvas = getCanvasEl();
+            if (!canvas) return;
+
+            canvas.addEventListener("pointerdown", (e) => {
+                if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+                e.preventDefault();
+                canvas.setPointerCapture(e.pointerId);
+                const pt = getPointerPosOnCanvas(e, canvas);
+                state.isDrawing = true;
+                state.redoStack = [];
+                state.activeStroke = {
+                    tool: state.drawTool,
+                    color: state.inkColor,
+                    size: state.penSize,
+                    fade: state.inkFade,
+                    finish: state.inkFinish,
+                    points: [pt]
+                };
+                updateUndoRedoButtons();
+                redrawCanvas();
+            });
+
+            canvas.addEventListener("pointermove", (e) => {
+                if (!state.isDrawing || !state.activeStroke) return;
+                e.preventDefault();
+                const pt = getPointerPosOnCanvas(e, canvas);
+                const pts = state.activeStroke.points;
+                const prev = pts[pts.length - 1];
+                if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y) >= 1.5) {
+                    pts.push(pt);
+                    redrawCanvas();
+                }
+            });
+
+            const finishStroke = (e) => {
+                if (!state.isDrawing) return;
+                state.isDrawing = false;
+                if (canvas.hasPointerCapture && e.pointerId !== undefined && canvas.hasPointerCapture(e.pointerId)) {
+                    try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+                }
+                if (state.activeStroke && state.activeStroke.points.length > 0) {
+                    if (state.autoSmooth && state.activeStroke.tool !== "eraser" && state.activeStroke.points.length >= 3) {
+                        state.activeStroke.points = smoothPointsArray(state.activeStroke.points, 1);
+                    }
+                    state.undoStack.push(state.activeStroke);
+                }
+                state.activeStroke = null;
+                updateUndoRedoButtons();
+                syncCurrentCanvasIntoActiveGlyph(true);
+                saveProjectToLocalStorage();
+                redrawCanvas();
+            };
+
+            canvas.addEventListener("pointerup", finishStroke);
+            canvas.addEventListener("pointercancel", finishStroke);
+        }
+
+        // =====================================================================
+        // DEMO FONT GENERATOR (3 DISTINCT HANDWRITING SETS + FORMULA SAMPLE)
+        // =====================================================================
+        function createSyntheticGlyph(ch, styleIndex) {
+            // Generates clean, legible multi-stroke vector glyphs on a 320x240 logical box
+            const strokes = [];
+            const tilt = (styleIndex - 1) * 8;
+            const color = styleIndex === 0 ? "#0F172A" : (styleIndex === 1 ? "#1E3A8A" : "#1E293B");
+            const size = styleIndex === 1 ? 6.5 : 7.5;
+            const cx = 160;
+            const topY = 62;
+            const baseY = 182;
+            const midY = 122;
+
+            const addLine = (x1, y1, x2, y2) => {
+                strokes.push({
+                    tool: "pen",
+                    color,
+                    size,
+                    fade: styleIndex * 8,
+                    finish: styleIndex === 2 ? "fountain" : "smooth",
+                    points: [
+                        { x: x1 + tilt * 0.3, y: y1 },
+                        { x: (x1 + x2) / 2 + tilt * 0.5, y: (y1 + y2) / 2 },
+                        { x: x2 - tilt * 0.3, y: y2 }
+                    ]
+                });
+            };
+
+            const addBox = (x, y, w, h) => {
+                strokes.push({
+                    tool: "pen",
+                    color,
+                    size,
+                    fade: styleIndex * 8,
+                    finish: styleIndex === 2 ? "fountain" : "smooth",
+                    points: [
+                        { x: x + tilt * 0.4, y },
+                        { x: x + w + tilt * 0.4, y },
+                        { x: x + w - tilt * 0.3, y: y + h },
+                        { x: x - tilt * 0.3, y: y + h },
+                        { x: x + tilt * 0.4, y }
+                    ]
+                });
+            };
+
+            const addCircle = (x, y, r) => {
+                const pts = [];
+                for (let i = 0; i <= 18; i++) {
+                    const a = (i / 18) * Math.PI * 2;
+                    pts.push({
+                        x: x + Math.cos(a) * r + Math.sin(a) * (tilt * 0.35),
+                        y: y + Math.sin(a) * r
+                    });
+                }
+                strokes.push({
+                    tool: "pen",
+                    color,
+                    size,
+                    fade: styleIndex * 8,
+                    finish: styleIndex === 2 ? "fountain" : "smooth",
+                    points: pts
+                });
+            };
+
+            if (ch === "ก" || ch === "a" || ch === "o" || ch === "อ") {
+                addCircle(cx, midY + 12, 42);
+                if (ch === "ก") addLine(cx + 42, midY + 12, cx + 42, baseY);
+            } else if (ch === "+" || ch === "t" || ch === "f") {
+                addLine(cx, topY + 8, cx, baseY);
+                addLine(cx - 42, midY, cx + 42, midY);
+            } else if (ch === "-" || ch === "–" || ch === "—") {
+                addLine(cx - 44, midY, cx + 44, midY);
+            } else if (ch === "=") {
+                addLine(cx - 42, midY - 16, cx + 42, midY - 16);
+                addLine(cx - 42, midY + 16, cx + 42, midY + 16);
+            } else if (ch === "/") {
+                addLine(cx + 34, topY, cx - 34, baseY);
+            } else if (ch === "1" || ch === "๑" || ch === "l" || ch === "I") {
+                addLine(cx, topY, cx, baseY);
+            } else if (ch === "2" || ch === "๒" || ch === "z" || ch === "Z") {
+                addLine(cx - 38, topY + 6, cx + 38, topY + 6);
+                addLine(cx + 38, topY + 6, cx - 38, baseY - 6);
+                addLine(cx - 38, baseY - 6, cx + 38, baseY - 6);
+            } else {
+                addBox(cx - 36, topY + 10, 72, baseY - topY - 16);
+                addLine(cx - 36, midY, cx + 36, midY);
+            }
+            return strokes;
+        }
+
+        function generateDemoData() {
+            const demoNames = ["ลายมือชุดที่ 1 (ปากกาดำ)", "ลายมือชุดที่ 2 (หมึกน้ำเงิน)", "ลายมือชุดที่ 3 (หัวตัดเอียง)"];
+            const sets = [0, 1, 2].map(idx => {
+                const glyphs = {};
+                const sampleChars = Array.from(new Set(
+                    ALL_CHARS.concat(Array.from("สวัสดีอาจารย์ครับวันนี้ส่งงานคำนวณเศษส่วนและสมการเบื้องต้น0123456789+-=()/xyabcกขคงจฉชซดตทนบปมยรลวสหอ"))
+                ));
+                for (const ch of sampleChars) {
+                    glyphs[ch] = createSyntheticGlyph(ch, idx);
+                }
+                return {
+                    id: "demo_set_" + (idx + 1),
+                    name: demoNames[idx],
+                    glyphs
+                };
+            });
+
+            state.fontSets = sets;
+            state.activeFontSetId = sets[0].id;
+            state.selectedFontPoolIds = sets.map(s => s.id);
+            state.studentHeaderText = "นายธนพล สุขใจ รหัส 6601234567 — ส่งงานอาจารย์แผ่นแรก";
+            state.headerPosition = "top-right";
+            state.headerRenderMode = "handwriting";
+            state.headerFirstPageOnly = true;
+            state.documentText = [
+                "สวัสดีครับอาจารย์ ตัวอย่างการแสดงผลสูตรเศษส่วนแนวตั้งและข้อความที่สุ่มฟอนต์ลายมือหลายชุดโดยไม่แสดงป้ายกำกับ",
+                "",
+                "ตัวอย่างเศษส่วนและสมการ:",
+                "\\frac{ผลรวมคะแนนสอบ}{จำนวนนักศึกษาทั้งหมด} = ค่าเฉลี่ยห้องเรียน",
+                "",
+                "สมการกำลังสองและตัวห้อย:",
+                "y_{1} = \\frac{-b + \\sqrt{b^{2} - 4ac}}{2a}"
+            ].join("\n");
+
+            syncInputsFromState();
+            loadGlyphIntoCanvas(state.selectedChar);
+            renderFontSetBar();
+            renderCharacterPalette();
+            renderFontPoolSelector();
+            renderDocumentPages();
+            saveProjectToLocalStorage();
+            showToast("สร้างข้อมูลตัวอย่าง 3 ชุดฟอนต์และสูตรเศษส่วนเรียบร้อยแล้ว");
+        }
+
+        // =====================================================================
+        // FORMULA & FRACTION PARSER (\frac{a}{b}, ^{sup}, _{sub}, \sqrt{x})
+        // =====================================================================
+        function readBracedGroup(str, startIndex) {
+            if (str[startIndex] !== "{") return null;
+            let depth = 0;
+            let i = startIndex;
+            let content = "";
+            for (; i < str.length; i++) {
+                const ch = str[i];
+                if (ch === "{") {
+                    depth++;
+                    if (depth > 1) content += ch;
+                } else if (ch === "}") {
+                    depth--;
+                    if (depth === 0) {
+                        return { content, nextIndex: i + 1 };
+                    }
+                    content += ch;
+                } else {
+                    content += ch;
+                }
+            }
+            return { content, nextIndex: str.length };
+        }
+
+        function tokenizeMathAndText(text) {
+            const tokens = [];
+            let i = 0;
+            let plainBuffer = "";
+
+            const flushPlain = () => {
+                if (plainBuffer.length > 0) {
+                    tokens.push({ kind: "text", value: plainBuffer });
+                    plainBuffer = "";
+                }
+            };
+
+            while (i < text.length) {
+                if (text.startsWith("\\frac", i)) {
+                    const g1 = readBracedGroup(text, i + 5);
+                    if (g1) {
+                        const g2 = readBracedGroup(text, g1.nextIndex);
+                        if (g2) {
+                            flushPlain();
+                            tokens.push({
+                                kind: "frac",
+                                numTokens: tokenizeMathAndText(g1.content),
+                                denTokens: tokenizeMathAndText(g2.content)
+                            });
+                            i = g2.nextIndex;
+                            continue;
+                        }
+                    }
+                }
+
+                if (text.startsWith("\\sqrt", i)) {
+                    const g1 = readBracedGroup(text, i + 5);
+                    if (g1) {
+                        flushPlain();
+                        tokens.push({
+                            kind: "sqrt",
+                            innerTokens: tokenizeMathAndText(g1.content)
+                        });
+                        i = g1.nextIndex;
+                        continue;
+                    }
+                }
+
+                if (text[i] === "^" && text[i + 1] === "{") {
+                    const g1 = readBracedGroup(text, i + 1);
+                    if (g1) {
+                        flushPlain();
+                        tokens.push({
+                            kind: "sup",
+                            innerTokens: tokenizeMathAndText(g1.content)
+                        });
+                        i = g1.nextIndex;
+                        continue;
+                    }
+                }
+
+                if (text[i] === "_" && text[i + 1] === "{") {
+                    const g1 = readBracedGroup(text, i + 1);
+                    if (g1) {
+                        flushPlain();
+                        tokens.push({
+                            kind: "sub",
+                            innerTokens: tokenizeMathAndText(g1.content)
+                        });
+                        i = g1.nextIndex;
+                        continue;
+                    }
+                }
+
+                plainBuffer += text[i];
+                i++;
+            }
+
+            flushPlain();
+            return tokens;
+        }
+
+        function insertSnippet(snippet) {
+            const ta = document.getElementById("documentTextInput");
+            if (!ta) return;
+            const start = ta.selectionStart ?? ta.value.length;
+            const end = ta.selectionEnd ?? ta.value.length;
+            ta.value = ta.value.slice(0, start) + snippet + ta.value.slice(end);
+            ta.focus();
+            const cursorPos = start + snippet.length;
+            ta.setSelectionRange(cursorPos, cursorPos);
+            scheduleRenderDocument();
+        }
+
+        function openFormulaModal() {
+            const modal = document.getElementById("formulaModal");
+            if (!modal) return;
+            toggleFormulaFields();
+            modal.classList.remove("hidden");
+        }
+
+        function closeFormulaModal() {
+            const modal = document.getElementById("formulaModal");
+            if (modal) modal.classList.add("hidden");
+        }
+
+        function toggleFormulaFields() {
+            const type = document.getElementById("formulaTypeSelect")?.value || "frac";
+            const topLabel = document.getElementById("formulaTopLabel");
+            const bottomGroup = document.getElementById("formulaBottomGroup");
+            if (type === "frac") {
+                if (topLabel) topLabel.textContent = "ตัวเศษ / ข้อความด้านบน";
+                if (bottomGroup) bottomGroup.classList.remove("hidden");
+            } else {
+                if (topLabel) topLabel.textContent = type === "sqrt" ? "เนื้อหาในรากที่สอง" : "ข้อความที่ต้องการ";
+                if (bottomGroup) bottomGroup.classList.add("hidden");
+            }
+        }
+
+        function applyFormulaFromModal() {
+            const type = document.getElementById("formulaTypeSelect")?.value || "frac";
+            const topVal = (document.getElementById("formulaTopInput")?.value || "").trim() || "x";
+            const botVal = (document.getElementById("formulaBottomInput")?.value || "").trim() || "y";
+            let snippet = "";
+            if (type === "frac") snippet = `\\frac{${topVal}}{${botVal}}`;
+            else if (type === "sup") snippet = `^{${topVal}}`;
+            else if (type === "sub") snippet = `_{${topVal}}`;
+            else if (type === "sqrt") snippet = `\\sqrt{${topVal}}`;
+
+            closeFormulaModal();
+            insertSnippet(snippet);
+        }
+
+        // =====================================================================
+        // RANDOM MULTI-FONT GLYPH RENDERER (NO SOURCE BADGES ON OUTPUT)
+        // =====================================================================
+        function seededRandom(seed) {
+            let x = Math.sin(seed) * 10000;
+            return x - Math.floor(x);
+        }
+
+        function rerollRandomSeed() {
+            state.randomSeed = (Date.now() + Math.floor(Math.random() * 99999)) % 10000000;
+            renderDocumentPages();
+            showToast("สุ่มลำดับฟอนต์ลายมือใหม่แล้ว");
+        }
+
+        function renderFontPoolSelector() {
+            const container = document.getElementById("fontPoolSelectionList");
+            if (!container) return;
+            container.innerHTML = "";
+
+            if (!Array.isArray(state.selectedFontPoolIds) || state.selectedFontPoolIds.length === 0) {
+                state.selectedFontPoolIds = state.fontSets.map(s => s.id);
+            }
+
+            state.fontSets.forEach((fs, idx) => {
+                const checked = state.selectedFontPoolIds.includes(fs.id);
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.onclick = () => {
+                    if (checked) {
+                        if (state.selectedFontPoolIds.length === 1) {
+                            showToast("ต้องเลือกชุดฟอนต์อย่างน้อย 1 ชุดครับ", "warn");
+                            return;
+                        }
+                        state.selectedFontPoolIds = state.selectedFontPoolIds.filter(id => id !== fs.id);
+                    } else {
+                        state.selectedFontPoolIds.push(fs.id);
+                    }
+                    renderFontPoolSelector();
+                    scheduleRenderDocument();
+                    saveProjectToLocalStorage();
+                };
+                btn.className = "px-2.5 py-1 rounded-lg text-xs font-semibold border transition flex items-center gap-1.5 " + (
+                    checked
+                        ? "bg-navy-900 text-white border-navy-900"
+                        : "bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100"
+                );
+                btn.innerHTML = `
+                    <span>${checked ? "✓" : "+"}</span>
+                    <span>${escapeHtml(fs.name || ("ชุด #" + (idx + 1)))}</span>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        function getActiveFontPool() {
+            const pool = state.fontSets.filter(fs => state.selectedFontPoolIds.includes(fs.id));
+            return pool.length > 0 ? pool : state.fontSets;
+        }
+
+        function pickFontSetForItem(pool, itemIndex, lineIndex, wordIndex, charIndex) {
+            if (!pool || pool.length === 0) return null;
+            let key = state.randomSeed;
+            if (state.randomGranularity === "line") {
+                key += lineIndex * 7919;
+            } else if (state.randomGranularity === "word") {
+                key += lineIndex * 7919 + wordIndex * 104729;
+            } else {
+                key += lineIndex * 7919 + wordIndex * 104729 + charIndex * 3571 + itemIndex * 17;
+            }
+            const r = seededRandom(key);
+            return pool[Math.floor(r * pool.length) % pool.length];
+        }
+
+        function findGlyphStrokes(ch, preferredSet) {
+            const checkSets = [];
+            if (preferredSet) checkSets.push(preferredSet);
+            for (const s of getActiveFontPool()) {
+                if (!checkSets.includes(s)) checkSets.push(s);
+            }
+            for (const s of state.fontSets) {
+                if (!checkSets.includes(s)) checkSets.push(s);
+            }
+            for (const s of checkSets) {
+                const st = s?.glyphs?.[ch];
+                if (Array.isArray(st) && st.length > 0) return st;
+            }
+            return null;
+        }
+
+        function createGlyphCanvasElement(ch, fontSize, fontSet, seedSalt, fadeOverride = null) {
+            const sizePx = Math.max(10, Math.round(fontSize));
+            const strokes = findGlyphStrokes(ch, fontSet);
+
+            const rY = (seededRandom(state.randomSeed + seedSalt * 13) - 0.5) * 2 * state.baselineJitter;
+            const rRot = (seededRandom(state.randomSeed + seedSalt * 29) - 0.5) * 2 * state.rotationJitter;
+            const fadeVal = fadeOverride !== null ? fadeOverride : state.docInkFade;
+
+            const span = document.createElement("span");
+            span.style.display = "inline-flex";
+            span.style.alignItems = "center";
+            span.style.justifyContent = "center";
+            span.style.verticalAlign = "baseline";
+            span.style.transform = `translateY(${rY.toFixed(2)}px) rotate(${rRot.toFixed(2)}deg)`;
+
+            if (!strokes) {
+                // Fallback clean typed character if not yet drawn in any set
+                span.textContent = ch;
+                span.style.fontSize = sizePx + "px";
+                span.style.opacity = String(Math.max(0.15, 1 - fadeVal / 100));
+                span.style.color = state.inkColor || "#0F172A";
+                span.style.padding = "0 1px";
+                return span;
+            }
+
+            // Compute bounding box of strokes
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            for (const st of strokes) {
+                if (st.tool === "eraser" || !Array.isArray(st.points)) continue;
+                for (const p of st.points) {
+                    if (p.x < minX) minX = p.x;
+                    if (p.y < minY) minY = p.y;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.y > maxY) maxY = p.y;
+                }
+            }
+
+            if (!isFinite(minX) || maxX <= minX || maxY <= minY) {
+                minX = 40; minY = 40; maxX = 280; maxY = 200;
+            }
+
+            const pad = Math.max(12, (maxX - minX) * 0.14);
+            const srcX = minX - pad;
+            const srcY = minY - pad;
+            const srcW = Math.max(24, (maxX - minX) + pad * 2);
+            const srcH = Math.max(24, (maxY - minY) + pad * 2);
+
+            const aspect = srcW / srcH;
+            const targetH = Math.round(sizePx * 1.15);
+            const targetW = Math.max(Math.round(sizePx * 0.35), Math.min(Math.round(sizePx * 2.2), Math.round(targetH * aspect)));
+
+            const c = document.createElement("canvas");
+            const dpr = 2;
+            c.width = targetW * dpr;
+            c.height = targetH * dpr;
+            c.style.width = targetW + "px";
+            c.style.height = targetH + "px";
+            c.style.display = "block";
+
+            const ctx = c.getContext("2d");
+            ctx.scale(dpr, dpr);
+
+            const scale = Math.min(targetW / srcW, targetH / srcH);
+            const drawW = srcW * scale;
+            const drawH = srcH * scale;
+            const offX = (targetW - drawW) / 2 - srcX * scale;
+            const offY = (targetH - drawH) / 2 - srcY * scale;
+
+            for (const st of strokes) {
+                renderStrokeOnContext(ctx, st, fadeVal, scale, scale, offX, offY);
+            }
+
+            span.appendChild(c);
+            return span;
+        }
+
+        function appendTokensToContainer(container, tokens, baseSize, lineIdx, startWordIdx, startCharIdx) {
+            const pool = getActiveFontPool();
+            let wordIdx = startWordIdx;
+            let charIdx = startCharIdx;
+
+            for (const tok of tokens) {
+                if (tok.kind === "text") {
+                    const parts = tok.value.split(/(\s+)/);
+                    for (const part of parts) {
+                        if (!part) continue;
+                        if (/^\s+$/.test(part)) {
+                            wordIdx++;
+                            const spaceSpan = document.createElement("span");
+                            spaceSpan.style.display = "inline-block";
+                            spaceSpan.style.width = Math.max(5, Math.round(baseSize * 0.35)) + "px";
+                            container.appendChild(spaceSpan);
+                            charIdx++;
+                        } else {
+                            const chosenSet = pickFontSetForItem(pool, charIdx, lineIdx, wordIdx, charIdx);
+                            for (const ch of Array.from(part)) {
+                                const chSet = state.randomGranularity === "char"
+                                    ? pickFontSetForItem(pool, charIdx, lineIdx, wordIdx, charIdx)
+                                    : chosenSet;
+                                container.appendChild(createGlyphCanvasElement(ch, baseSize, chSet, charIdx + lineIdx * 31));
+                                charIdx++;
+                            }
+                        }
+                    }
+                } else if (tok.kind === "sup") {
+                    const supEl = document.createElement("span");
+                    supEl.style.display = "inline-flex";
+                    supEl.style.alignItems = "center";
+                    supEl.style.verticalAlign = "super";
+                    supEl.style.transform = `translateY(${(-baseSize * 0.36).toFixed(1)}px)`;
+                    appendTokensToContainer(supEl, tok.innerTokens, baseSize * 0.65, lineIdx, wordIdx, charIdx + 500);
+                    container.appendChild(supEl);
+                    charIdx += 4;
+                } else if (tok.kind === "sub") {
+                    const subEl = document.createElement("span");
+                    subEl.style.display = "inline-flex";
+                    subEl.style.alignItems = "center";
+                    subEl.style.verticalAlign = "sub";
+                    subEl.style.transform = `translateY(${(baseSize * 0.28).toFixed(1)}px)`;
+                    appendTokensToContainer(subEl, tok.innerTokens, baseSize * 0.65, lineIdx, wordIdx, charIdx + 900);
+                    container.appendChild(subEl);
+                    charIdx += 4;
+                } else if (tok.kind === "frac") {
+                    const fracBox = document.createElement("span");
+                    fracBox.style.display = "inline-flex";
+                    fracBox.style.flexDirection = "column";
+                    fracBox.style.alignItems = "center";
+                    fracBox.style.justifyContent = "center";
+                    fracBox.style.verticalAlign = "middle";
+                    fracBox.style.margin = `0 ${Math.max(4, Math.round(baseSize * 0.2))}px`;
+
+                    const numRow = document.createElement("span");
+                    numRow.style.display = "inline-flex";
+                    numRow.style.alignItems = "center";
+                    numRow.style.padding = "0 4px 2px 4px";
+                    appendTokensToContainer(numRow, tok.numTokens, baseSize * 0.72, lineIdx, wordIdx, charIdx + 1200);
+
+                    const bar = document.createElement("span");
+                    bar.style.display = "block";
+                    bar.style.width = "100%";
+                    bar.style.minWidth = Math.max(18, Math.round(baseSize * 0.9)) + "px";
+                    bar.style.height = "1.75px";
+                    bar.style.backgroundColor = state.inkColor || "#0F172A";
+                    bar.style.opacity = String(Math.max(0.2, 1 - state.docInkFade / 100));
+
+                    const denRow = document.createElement("span");
+                    denRow.style.display = "inline-flex";
+                    denRow.style.alignItems = "center";
+                    denRow.style.padding = "2px 4px 0 4px";
+                    appendTokensToContainer(denRow, tok.denTokens, baseSize * 0.72, lineIdx, wordIdx, charIdx + 1700);
+
+                    fracBox.appendChild(numRow);
+                    fracBox.appendChild(bar);
+                    fracBox.appendChild(denRow);
+                    container.appendChild(fracBox);
+                    charIdx += 8;
+                } else if (tok.kind === "sqrt") {
+                    const sqrtBox = document.createElement("span");
+                    sqrtBox.style.display = "inline-flex";
+                    sqrtBox.style.alignItems = "stretch";
+                    sqrtBox.style.verticalAlign = "middle";
+                    sqrtBox.style.margin = `0 ${Math.max(3, Math.round(baseSize * 0.15))}px`;
+
+                    const radSign = document.createElement("span");
+                    radSign.textContent = "√";
+                    radSign.style.fontSize = Math.round(baseSize * 1.15) + "px";
+                    radSign.style.lineHeight = "1";
+                    radSign.style.color = state.inkColor || "#0F172A";
+                    radSign.style.opacity = String(Math.max(0.2, 1 - state.docInkFade / 100));
+
+                    const inner = document.createElement("span");
+                    inner.style.display = "inline-flex";
+                    inner.style.alignItems = "center";
+                    inner.style.borderTop = `1.75px solid ${state.inkColor || "#0F172A"}`;
+                    inner.style.padding = "2px 4px 0 2px";
+                    appendTokensToContainer(inner, tok.innerTokens, baseSize * 0.85, lineIdx, wordIdx, charIdx + 2200);
+
+                    sqrtBox.appendChild(radSign);
+                    sqrtBox.appendChild(inner);
+                    container.appendChild(sqrtBox);
+                    charIdx += 6;
+                }
+            }
+        }
+
+        // =====================================================================
+        // STUDENT HEADER & MULTI-PAGE A4 PREVIEW RENDERING
+        // =====================================================================
+        function buildStudentHeaderElement(pageIndex) {
+            const text = (document.getElementById("studentHeaderInput")?.value ?? state.studentHeaderText).trim();
+            const firstPageOnly = document.getElementById("headerFirstPageOnlyCheckbox")?.checked ?? state.headerFirstPageOnly;
+            const pos = document.getElementById("headerPositionSelect")?.value ?? state.headerPosition;
+            const renderMode = document.getElementById("headerRenderModeSelect")?.value ?? state.headerRenderMode;
+            const fontSize = Number(document.getElementById("headerFontSizeSlider")?.value ?? state.headerFontSize);
+
+            if (!text || (firstPageOnly && pageIndex > 0)) {
+                return null;
+            }
+
+            const wrapper = document.createElement("div");
+            wrapper.style.marginBottom = "14px";
+            wrapper.style.paddingBottom = "8px";
+            wrapper.style.borderBottom = "1px solid rgba(15, 23, 42, 0.14)";
+            wrapper.style.display = "flex";
+            wrapper.style.width = "100%";
+
+            if (pos === "top-right") {
+                wrapper.style.justifyContent = "flex-end";
+                wrapper.style.textAlign = "right";
+            } else if (pos === "top-left") {
+                wrapper.style.justifyContent = "flex-start";
+                wrapper.style.textAlign = "left";
+            } else if (pos === "top-center") {
+                wrapper.style.justifyContent = "center";
+                wrapper.style.textAlign = "center";
+            } else if (pos === "top-split") {
+                wrapper.style.justifyContent = "space-between";
+                wrapper.style.alignItems = "center";
+            }
+
+            const contentBox = document.createElement("div");
+            contentBox.style.display = "inline-flex";
+            contentBox.style.flexWrap = "wrap";
+            contentBox.style.alignItems = "center";
+            contentBox.style.gap = "2px";
+
+            if (renderMode === "plain") {
+                const span = document.createElement("span");
+                span.textContent = text;
+                span.style.fontSize = fontSize + "px";
+                span.style.fontWeight = "600";
+                span.style.color = "#0F172A";
+                span.style.opacity = String(Math.max(0.25, 1 - state.docInkFade / 100));
+                contentBox.appendChild(span);
+            } else {
+                const tokens = tokenizeMathAndText(text);
+                appendTokensToContainer(contentBox, tokens, fontSize, 900 + pageIndex, 0, 5000);
+            }
+
+            wrapper.appendChild(contentBox);
+            return wrapper;
+        }
+
+        function scheduleRenderDocument() {
+            // Sync labels immediately
+            const hSizeEl = document.getElementById("headerFontSizeSlider");
+            const hSizeLbl = document.getElementById("headerFontSizeLabel");
+            if (hSizeEl && hSizeLbl) hSizeLbl.textContent = hSizeEl.value + "px";
+
+            const gSizeEl = document.getElementById("glyphSizeSlider");
+            const gSizeLbl = document.getElementById("glyphSizeLabel");
+            if (gSizeEl && gSizeLbl) gSizeLbl.textContent = gSizeEl.value + "px";
+
+            const lhEl = document.getElementById("lineHeightSlider");
+            const lhLbl = document.getElementById("lineHeightLabel");
+            if (lhEl && lhLbl) lhLbl.textContent = Number(lhEl.value).toFixed(2);
+
+            const pmEl = document.getElementById("pageMarginSlider");
+            const pmLbl = document.getElementById("pageMarginLabel");
+            if (pmEl && pmLbl) pmLbl.textContent = pmEl.value + "mm";
+
+            const fadeEl = document.getElementById("docInkFadeSlider");
+            const fadeLbl = document.getElementById("docInkFadeLabel");
+            if (fadeEl && fadeLbl) fadeLbl.textContent = fadeEl.value + "%";
+
+            const bjEl = document.getElementById("baselineJitterSlider");
+            const bjLbl = document.getElementById("baselineJitterLabel");
+            if (bjEl && bjLbl) bjLbl.textContent = Number(bjEl.value).toFixed(1) + "px";
+
+            const rjEl = document.getElementById("rotationJitterSlider");
+            const rjLbl = document.getElementById("rotationJitterLabel");
+            if (rjEl && rjLbl) rjLbl.textContent = Number(rjEl.value).toFixed(1) + "°";
+
+            clearTimeout(renderTimer);
+            renderTimer = setTimeout(() => {
+                renderDocumentPages();
+                saveProjectToLocalStorage();
+            }, 60);
+        }
+
+        function createA4PageElement(pageIndex, totalPagesHint, paperStyle, marginMm, showPageNum) {
+            const page = document.createElement("div");
+            page.className = "a4-page " + paperStyle;
+            page.style.padding = marginMm + "mm";
+            page.style.display = "flex";
+            page.style.flexDirection = "column";
+            page.style.justifyContent = "space-between";
+
+            const headerEl = buildStudentHeaderElement(pageIndex);
+            if (headerEl) page.appendChild(headerEl);
+
+            const bodyEl = document.createElement("div");
+            bodyEl.className = "a4-page-body";
+            bodyEl.style.flex = "1";
+            bodyEl.style.display = "flex";
+            bodyEl.style.flexDirection = "column";
+            page.appendChild(bodyEl);
+
+            if (showPageNum) {
+                const footerEl = document.createElement("div");
+                footerEl.className = "a4-page-footer";
+                footerEl.style.marginTop = "12px";
+                footerEl.style.paddingTop = "6px";
+                footerEl.style.textAlign = "center";
+                footerEl.style.fontSize = "11px";
+                footerEl.style.color = "#64748B";
+                footerEl.textContent = `หน้า ${pageIndex + 1} / ${totalPagesHint}`;
+                page.appendChild(footerEl);
+            }
+
+            return { page, bodyEl };
+        }
+
+        function renderDocumentPages() {
+            const container = document.getElementById("a4PreviewContainer");
+            if (!container) return;
+
+            const rawText = document.getElementById("documentTextInput")?.value ?? state.documentText;
+            const paperStyle = document.getElementById("paperStyleSelect")?.value ?? state.paperStyle;
+            const glyphSize = Number(document.getElementById("glyphSizeSlider")?.value ?? state.glyphSize);
+            const lineHeight = Number(document.getElementById("lineHeightSlider")?.value ?? state.lineHeight);
+            const marginMm = Number(document.getElementById("pageMarginSlider")?.value ?? state.pageMargin);
+            const showPageNum = document.getElementById("showPageNumbersCheckbox")?.checked ?? state.showPageNumbers;
+
+            state.documentText = rawText;
+            state.paperStyle = paperStyle;
+            state.glyphSize = glyphSize;
+            state.lineHeight = lineHeight;
+            state.pageMargin = marginMm;
+            state.showPageNumbers = showPageNum;
+            state.docInkFade = Number(document.getElementById("docInkFadeSlider")?.value ?? state.docInkFade);
+            state.baselineJitter = Number(document.getElementById("baselineJitterSlider")?.value ?? state.baselineJitter);
+            state.rotationJitter = Number(document.getElementById("rotationJitterSlider")?.value ?? state.rotationJitter);
+            state.randomGranularity = document.getElementById("randomGranularitySelect")?.value ?? state.randomGranularity;
+            state.studentHeaderText = document.getElementById("studentHeaderInput")?.value ?? state.studentHeaderText;
+            state.headerPosition = document.getElementById("headerPositionSelect")?.value ?? state.headerPosition;
+            state.headerRenderMode = document.getElementById("headerRenderModeSelect")?.value ?? state.headerRenderMode;
+            state.headerFirstPageOnly = document.getElementById("headerFirstPageOnlyCheckbox")?.checked ?? state.headerFirstPageOnly;
+            state.headerFontSize = Number(document.getElementById("headerFontSizeSlider")?.value ?? state.headerFontSize);
+
+            const lines = rawText.split("\n");
+            const lineElements = lines.map((lineText, idx) => {
+                const row = document.createElement("div");
+                row.style.display = "flex";
+                row.style.flexWrap = "wrap";
+                row.style.alignItems = "center";
+                const minRowH = Math.round(glyphSize * lineHeight);
+                row.style.minHeight = minRowH + "px";
+                row.style.marginBottom = Math.max(4, Math.round((lineHeight - 1.2) * glyphSize * 0.45)) + "px";
+
+                if (lineText.trim() === "") {
+                    row.innerHTML = "&nbsp;";
+                    return row;
+                }
+
+                const tokens = tokenizeMathAndText(lineText);
+                appendTokensToContainer(row, tokens, glyphSize, idx, idx * 20, idx * 100);
+                return row;
+            });
+
+            // Paginate cleanly based on A4 page height (~1122px at 96dpi)
+            container.innerHTML = "";
+            const pages = [];
+            let current = createA4PageElement(0, 1, paperStyle, marginMm, showPageNum);
+            container.appendChild(current.page);
+            pages.push(current);
+
+            // Max usable height inside A4 (~297mm ≈ 1122px)
+            const maxPageHeightPx = 1122 - 16;
+
+            for (const rowEl of lineElements) {
+                current.bodyEl.appendChild(rowEl);
+                const pageHeight = current.page.getBoundingClientRect().height;
+                if (pageHeight > maxPageHeightPx && current.bodyEl.children.length > 1) {
+                    current.bodyEl.removeChild(rowEl);
+                    const nextIdx = pages.length;
+                    current = createA4PageElement(nextIdx, nextIdx + 1, paperStyle, marginMm, showPageNum);
+                    container.appendChild(current.page);
+                    pages.push(current);
+                    current.bodyEl.appendChild(rowEl);
+                }
+            }
+
+            // Update total page numbers on all pages
+            pages.forEach((p, i) => {
+                const footer = p.page.querySelector(".a4-page-footer");
+                if (footer) footer.textContent = `หน้า ${i + 1} / ${pages.length}`;
+            });
+
+            const badge = document.getElementById("pageCountBadge");
+            if (badge) badge.textContent = pages.length + " หน้า";
+        }
+
+        // =====================================================================
+        // HIGH-RESOLUTION MULTI-PAGE PDF EXPORT (html2canvas + jsPDF)
+        // =====================================================================
+        async function exportPagesToPdf() {
+            if (state.mode !== "print") {
+                switchMode("print");
+                await new Promise(r => setTimeout(r, 120));
+            }
+            renderDocumentPages();
+            await new Promise(r => setTimeout(r, 100));
+
+            const pageEls = Array.from(document.querySelectorAll("#a4PreviewContainer .a4-page"));
+            if (pageEls.length === 0) {
+                showToast("ไม่พบหน้ากระดาษสำหรับส่งออก PDF", "warn");
+                return;
+            }
+            if (!window.html2canvas || !window.jspdf?.jsPDF) {
+                showToast("ไม่พบไลบรารี html2canvas หรือ jsPDF", "err");
+                return;
+            }
+
+            const btn = document.getElementById("exportPdfBtn");
+            const oldLabel = btn ? btn.textContent : "";
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = "กำลังสร้างไฟล์ PDF...";
+            }
+
+            try {
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF({
+                    orientation: "portrait",
+                    unit: "mm",
+                    format: "a4"
+                });
+
+                for (let i = 0; i < pageEls.length; i++) {
+                    const pageEl = pageEls[i];
+                    const canvas = await window.html2canvas(pageEl, {
+                        scale: 2,
+                        useCORS: true,
+                        backgroundColor: null
+                    });
+                    const imgData = canvas.toDataURL("image/jpeg", 0.94);
+                    if (i > 0) pdf.addPage("a4", "portrait");
+                    pdf.addImage(imgData, "JPEG", 0, 0, 210, 297);
+                }
+
+                pdf.save("ลายมือฉัน-เอกสาร-A4.pdf");
+                showToast("ส่งออกไฟล์ PDF (" + pageEls.length + " หน้า) เรียบร้อยแล้ว");
+            } catch (err) {
+                console.error("PDF export error:", err);
+                showToast("เกิดข้อผิดพลาดระหว่างส่งออก PDF", "err");
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = oldLabel || "ส่งออกเป็นไฟล์ PDF (A4)";
+                }
+            }
+        }
+
+        // =====================================================================
+        // GLOBAL KEYBOARD SHORTCUTS & INITIALIZATION
+        // =====================================================================
+        window.addEventListener("keydown", (e) => {
+            if (state.mode !== "draw") return;
+            const targetTag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+            if (targetTag === "input" || targetTag === "textarea" || targetTag === "select") return;
+
+            const isMod = e.metaKey || e.ctrlKey;
+            if (!isMod) return;
+
+            if (e.key.toLowerCase() === "z" && !e.shiftKey) {
+                e.preventDefault();
+                undoStroke();
+            } else if ((e.key.toLowerCase() === "z" && e.shiftKey) || e.key.toLowerCase() === "y") {
+                e.preventDefault();
+                redoStroke();
+            }
+        });
+
+        window.addEventListener("resize", () => {
+            if (state.mode === "draw") {
+                resizeCanvasAndRedraw();
+            } else {
+                renderDocumentPages();
+            }
+        });
+
+        window.addEventListener("DOMContentLoaded", () => {
+            initCanvasEvents();
+
+            const loaded = loadProjectFromLocalStorage();
+            if (!loaded) {
+                const s1 = createFontSet("ชุดลายมือ #1");
+                const s2 = createFontSet("ชุดลายมือ #2");
+                state.fontSets = [s1, s2];
+                state.activeFontSetId = s1.id;
+                state.selectedFontPoolIds = [s1.id, s2.id];
+                syncInputsFromState();
+                loadGlyphIntoCanvas(state.selectedChar);
+                renderFontSetBar();
+                renderCharacterPalette();
+                renderFontPoolSelector();
+                renderDocumentPages();
+                saveProjectToLocalStorage();
+            }
+        });
+    </script>
+</body>
+</html>
