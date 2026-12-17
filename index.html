@@ -73,6 +73,7 @@ textarea{min-height:130px;resize:vertical;line-height:1.6}
    <div><b id="ct" style="font-size:16px"></b><p class="m" id="hint">เขียนทับตัวอักษรจางๆ ได้เลย • เส้นประสีทองคือเส้นบรรทัดฐาน</p></div>
   </div>
   <div class="ctl">
+   <div><label>โหมดเขียน (กันมือโดน)</label><select id="im"><option value="any">ปากกา + นิ้ว + เมาส์ (ปกติ)</option><option value="pen">ปากกาสไตลัสเท่านั้น (มือ/นิ้วไม่ติดเส้น)</option></select></div>
    <div><label>สีหมึก / ขนาดปากกา <span id="pwv">9</span>px</label><div class="row" style="flex-wrap:nowrap"><input type="color" id="pc" value="#000000" style="width:38px;height:30px;border:0;padding:0;background:none"><input type="range" id="pw" min="3" max="24" value="9" oninput="$('pwv').textContent=this.value"></div></div>
    <div><label><input type="checkbox" id="tr" checked onchange="paint()"> ตัวอักษรจางๆ ให้เขียนตาม (<span id="tov">18</span>%)</label><input type="range" id="to" min="5" max="50" value="18" oninput="$('tov').textContent=this.value;paint()"></div>
    <div><label>ความเฟดหมึก (<span id="fdv">0</span>%)</label><input type="range" id="fd" min="0" max="85" value="0" oninput="$('fdv').textContent=this.value"></div>
@@ -141,9 +142,9 @@ function paint(){
  strokes(dx,G());
 }
 const pt=e=>{const r=dc.getBoundingClientRect();return[(e.clientX-r.left)*380/r.width,(e.clientY-r.top)*380/r.height]};
-dc.onpointerdown=e=>{dc.setPointerCapture(e.pointerId);cur={c:$('pc').value,w:+$('pw').value,a:1-$('fd').value/100,p:[pt(e)]};G().push(cur);redo=[];paint()};
-dc.onpointermove=e=>{if(!cur)return;const q=pt(e),l=cur.p[cur.p.length-1],f=$('sm').checked?1/(1+$('sl').value*.35):1;cur.p.push([l[0]+(q[0]-l[0])*f,l[1]+(q[1]-l[1])*f]);paint()};
-dc.onpointerup=dc.onpointercancel=()=>{if(!cur)return;cur=null;save();grid()};
+let penT=0;dc.onpointerdown=e=>{if(e.pointerType=='pen')penT=Date.now();if(cur||($('im').value=='pen'&&e.pointerType!='pen')||(e.pointerType=='touch'&&Date.now()-penT<1500))return;dc.setPointerCapture(e.pointerId);cur={id:e.pointerId,c:$('pc').value,w:+$('pw').value,a:1-$('fd').value/100,p:[pt(e)]};G().push(cur);redo=[];paint()};
+dc.onpointermove=e=>{if(e.pointerType=='pen')penT=Date.now();if(!cur||e.pointerId!=cur.id)return;const q=pt(e),l=cur.p[cur.p.length-1],f=$('sm').checked?1/(1+$('sl').value*.35):1;cur.p.push([l[0]+(q[0]-l[0])*f,l[1]+(q[1]-l[1])*f]);paint()};
+dc.onpointerup=dc.onpointercancel=e=>{if(!cur||e.pointerId!=cur.id)return;cur=null;save();grid()};
 function undo(){const g=G();if(g.length)redo.push(g.pop());paint();save();grid()}
 function redoS(){if(redo.length)G().push(redo.pop());paint();save();grid()}
 function clr(){S.sets[S.a].g[S.ch]=[];redo=[];paint();save();grid()}
