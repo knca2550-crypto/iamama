@@ -1,507 +1,219 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ลายมือฉัน — Handwriting Studio Pro (สตูดิโอลายมือและเอกสารทางการ)</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <style>
-    :root {
-      --navy-950: #091120;
-      --navy-900: #0f172a;
-      --navy-800: #1e293b;
-      --gold-600: #b45309;
-      --gold-500: #d97706;
-    }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      font-family: 'IBM Plex Sans Thai', 'Sarabun', sans-serif;
-      background-color: #f1f5f9;
-      color: #0f172a;
-      margin: 0;
-    }
-
-    .studio-header {
-      background: linear-gradient(135deg, #091120 0%, #0f172a 60%, #1e293b 100%);
-    }
-
-    .draw-canvas {
-      touch-action: none;
-      cursor: crosshair;
-      background-color: #ffffff;
-    }
-
-    .a4-sheet {
-      width: 794px;
-      min-height: 1123px;
-      position: relative;
-      background-color: #ffffff;
-      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.14);
-      border: 1px solid #cbd5e1;
-      overflow: hidden;
-      flex-shrink: 0;
-    }
-
-    .a4-sheet.paper-cream {
-      background-color: #fbf8f1;
-    }
-
-    .a4-sheet.paper-lined {
-      background-color: #ffffff;
-      background-image: repeating-linear-gradient(
-        to bottom,
-        transparent 0px,
-        transparent 35px,
-        rgba(148, 163, 184, 0.35) 35px,
-        rgba(148, 163, 184, 0.35) 36px
-      );
-    }
-
-    .a4-sheet.paper-grid {
-      background-color: #ffffff;
-      background-image:
-        linear-gradient(to right, rgba(148, 163, 184, 0.25) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(148, 163, 184, 0.25) 1px, transparent 1px);
-      background-size: 24px 24px;
-    }
-
-    .a4-sheet.paper-dot {
-      background-color: #ffffff;
-      background-image: radial-gradient(rgba(100, 116, 139, 0.42) 1.2px, transparent 1.2px);
-      background-size: 20px 20px;
-    }
-
-    .a4-sheet.paper-formal-ruled {
-      background-color: #fffefa;
-      background-image: repeating-linear-gradient(
-        to bottom,
-        transparent 0px,
-        transparent 39px,
-        rgba(30, 58, 138, 0.18) 39px,
-        rgba(30, 58, 138, 0.18) 40px
-      );
-    }
-
-    .a4-sheet.paper-ledger {
-      background-color: #ffffff;
-      background-image: repeating-linear-gradient(
-        to bottom,
-        rgba(241, 245, 249, 0.85) 0px,
-        rgba(241, 245, 249, 0.85) 36px,
-        #ffffff 36px,
-        #ffffff 72px
-      );
-    }
-
-    @media (max-width: 860px) {
-      .a4-preview-scaler {
-        transform: scale(0.45);
-        transform-origin: top center;
-        height: calc(1123px * 0.45);
-      }
-    }
-  </style>
+<meta charset="UTF-8">
+<title>ลายมือฉัน — Handwriting Studio Pro</title>
+<meta name="claude:search" content="เครื่องมือสร้างลายมือของตัวเองสำหรับภาษาไทยและอังกฤษ เขียนตัวอักษรทับตัวอักษรจางๆ ที่เป็นแบบอย่าง แล้วนำไปพิมพ์เอกสารบนกระดาษ A4 หลายแบบ สุ่มสลับลายมือหลายชุด รองรับเศษส่วนและสูตร พร้อมส่งออก PDF คล้ายแอปทำฟอนต์ลายมือและเขียนการบ้านด้วยลายมือ">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f5;--cd:#fff;--tx:#0f172a;--mu:#64748b;--ln:#e2e8f0;--au:#d97706;--nv:#0f172a;--in:#f8fafc;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b1220;--cd:#121c32;--tx:#e2e8f0;--mu:#94a3b8;--ln:#26344f;--in:#0e1729}}
+:root[data-theme=dark]{--bg:#0b1220;--cd:#121c32;--tx:#e2e8f0;--mu:#94a3b8;--ln:#26344f;--in:#0e1729}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Sarabun',sans-serif;background:var(--bg);color:var(--tx);font-size:14px}
+header{background:var(--nv);color:#fff;padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+header b{font-size:17px;letter-spacing:.2px}header b i{color:#fbbf24;font-style:normal}
+nav{display:flex;background:#1e293b;border-radius:10px;padding:3px}
+nav button{border:0;background:none;color:#cbd5e1;padding:7px 14px;border-radius:8px;font:600 13px Sarabun;cursor:pointer}
+nav button.on{background:#f59e0b;color:#0f172a}
+#st{font-size:12px;color:#94a3b8}
+.grid{display:grid;gap:14px;padding:14px;max-width:1280px;margin:0 auto;grid-template-columns:320px 1fr}
+#c.grid{grid-template-columns:380px 1fr}
+@media(max-width:860px){.grid,#c.grid{grid-template-columns:1fr}}
+.hide{display:none}
+.card{background:var(--cd);border:1px solid var(--ln);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.m{color:var(--mu);font-size:12px;margin:2px 0 0}
+button,select,input,textarea{font:inherit;color:var(--tx)}
+.b{border:1px solid var(--ln);background:var(--in);border-radius:9px;padding:7px 11px;cursor:pointer;font-weight:600;font-size:13px}
+.b:hover{border-color:var(--au)}.b.p{background:#f59e0b;border-color:#f59e0b;color:#0f172a}.b.d{color:#be123c}
+input[type=text],select,textarea{width:100%;border:1px solid var(--ln);background:var(--in);border-radius:9px;padding:8px 10px}
+textarea{min-height:130px;resize:vertical;line-height:1.6}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{border:1px solid var(--ln);background:var(--in);border-radius:99px;padding:5px 12px;cursor:pointer;font-size:13px}
+.chips button.on{background:var(--nv);color:#fff;border-color:var(--nv)}
+.cg{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:6px;max-height:300px;overflow:auto;padding:2px}
+.cg button{height:42px;border:1px solid var(--ln);background:var(--in);border-radius:9px;font:600 18px Sarabun;cursor:pointer;position:relative}
+.cg button.dn::after{content:"";position:absolute;right:5px;top:5px;width:6px;height:6px;border-radius:50%;background:#10b981}
+.cg button.on{outline:2px solid #f59e0b;background:#fffbeb;color:#0f172a}
+.big{width:52px;height:52px;border-radius:12px;background:var(--nv);color:#fbbf24;display:grid;place-items:center;font:700 28px Sarabun}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;background:var(--in);border:1px solid var(--ln);border-radius:12px;padding:10px}
+.ctl label,.f label{font-size:12px;font-weight:600;display:block;margin-bottom:4px}
+.ctl input[type=range],.f input[type=range]{width:100%;accent-color:#d97706}
+.stage{background:#cbd5e1;border-radius:14px;padding:14px;display:flex;justify-content:center}
+#dc{width:min(100%,460px);aspect-ratio:1;background:#fff;border-radius:10px;touch-action:none;cursor:crosshair;box-shadow:0 6px 24px rgba(15,23,42,.25)}
+.f{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#pg{display:flex;flex-direction:column;gap:18px;align-items:center}
+#pg canvas{width:100%;max-width:794px;height:auto;background:#fff;box-shadow:0 10px 30px rgba(15,23,42,.2)}
+.pv{background:#cbd5e1;border-radius:14px;padding:14px;min-width:0}
+@media print{@page{size:A4;margin:0}body{background:#fff}header,#w,#c aside,.pv .row{display:none!important}#c,#w{padding:0}#c{display:block!important}.pv{background:none;padding:0}#pg{gap:0}#pg canvas{width:210mm;max-width:none;height:297mm;box-shadow:none;page-break-after:always}}
+</style>
 </head>
-<body class="min-h-screen flex flex-col">
-  <!-- Top Executive Bar -->
-  <header class="studio-header text-white border-b border-slate-800 shadow-lg sticky top-0 z-30">
-    <div class="max-w-[1440px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-lg bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-amber-300 font-bold text-lg">
-          ลาย
-        </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-base sm:text-lg font-bold tracking-wide">ลายมือฉัน — Handwriting Studio Pro</h1>
-            <span class="text-[11px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30 font-medium">
-              สตูดิโอลายมือและเอกสารทางการ
-            </span>
-          </div>
-          <p id="statusBar" class="text-xs text-slate-300">พร้อมใช้งาน • บันทึกอัตโนมัติในเครื่องและซิงก์คลาวด์ Firebase</p>
-        </div>
-      </div>
+<body>
+<header>
+ <b>✍️ ลายมือฉัน <i>Studio Pro</i></b>
+ <nav><button id="t1" class="on" onclick="tab(1)">1 เขียนลายมือ</button><button id="t2" onclick="tab(2)">2 พิมพ์เอกสาร</button></nav>
+ <span id="st">บันทึกอัตโนมัติในเครื่อง</span>
+</header>
 
-      <!-- Mode Switcher & Quick Actions -->
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="inline-flex rounded-lg bg-slate-900/90 p-1 border border-slate-700">
-          <button id="tabWriteBtn" onclick="switchTab('write')" class="px-3.5 py-1.5 rounded-md text-xs sm:text-sm font-semibold bg-amber-500 text-slate-950 transition">
-            1. เขียนลายมือ
-          </button>
-          <button id="tabComposeBtn" onclick="switchTab('compose')" class="px-3.5 py-1.5 rounded-md text-xs sm:text-sm font-semibold text-slate-200 hover:text-white transition">
-            2. พิมพ์เอกสาร &amp; ส่งออก PDF
-          </button>
-        </div>
+<main id="w" class="grid">
+ <aside class="card">
+  <div class="row"><b>ชุดลายมือ (สูงสุด 20)</b><button class="b p" onclick="addSet()">+ เพิ่มชุด</button></div>
+  <div id="sets" class="chips"></div>
+  <div class="row" style="flex-wrap:nowrap"><input type="text" id="nm" oninput="ren(this.value)"><button class="b d" onclick="delSet()">ลบ</button></div>
+  <select id="cat" onchange="S.cat=this.value;S.ch=[...CATS[S.cat][1]][0];refresh()"></select>
+  <div class="row"><span class="m">จุดเขียว = เขียนแล้ว</span><b id="cnt" class="m"></b></div>
+  <div id="grid" class="cg"></div>
+ </aside>
 
-        <button onclick="createDemoFonts()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 transition">
-          สร้าง Demo ฟอนต์
-        </button>
-        <button onclick="saveToCloud()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">
-          บันทึก Cloud
-        </button>
-        <button onclick="loadFromCloud()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-sky-700 hover:bg-sky-600 text-white transition">
-          โหลด Cloud
-        </button>
-        <button onclick="exportProjectJSON()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 transition">
-          ส่งออก JSON
-        </button>
-        <label class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 cursor-pointer transition">
-          นำเข้า JSON
-          <input type="file" accept=".json,application/json" onchange="importProjectJSON(event)" class="hidden" />
-        </label>
-      </div>
-    </div>
-  </header>
-
-  <!-- TAB 1: WRITE HANDWRITING -->
-  <main id="writeSection" class="flex-1 max-w-[1440px] w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
-    <!-- Left Sidebar: Font Sets & Categories -->
-    <aside class="lg:col-span-4 xl:col-span-3 bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col gap-4">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <div>
-          <h2 class="font-bold text-slate-900 text-sm">ชุดฟอนต์ลายมือ (สูงสุด 20 ชุด)</h2>
-          <p class="text-xs text-slate-500">สร้างหลายชุดเพื่อให้ระบบสุ่มสลับลายมือ</p>
-        </div>
-        <button onclick="addFontSet()" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
-          + เพิ่มชุด
-        </button>
-      </div>
-
-      <div id="fontSetList" class="space-y-2 max-h-64 overflow-y-auto pr-1"></div>
-
-      <div class="border-t border-slate-100 pt-3">
-        <label class="block text-xs font-semibold text-slate-700 mb-1.5">ชื่อชุดฟอนต์ที่กำลังแก้ไข</label>
-        <div class="flex gap-2">
-          <input id="activeFontNameInput" type="text" oninput="renameActiveFontSet(this.value)"
-            class="flex-1 px-3 py-1.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500"
-            placeholder="เช่น ลายมือชุดที่ 1" />
-          <button onclick="deleteActiveFontSet()" title="ลบชุดฟอนต์นี้"
-            class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold">
-            ลบ
-          </button>
-        </div>
-      </div>
-
-      <!-- Character Category Selector -->
-      <div class="border-t border-slate-100 pt-3">
-        <label class="block text-xs font-semibold text-slate-700 mb-1.5">หมวดหมู่อักขระ</label>
-        <select id="categorySelect" onchange="renderCharacterGrid()"
-          class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-slate-50 font-medium focus:outline-none focus:ring-2 focus:ring-amber-500">
-          <option value="thai_cons">พยัญชนะไทย (ก–ฮ)</option>
-          <option value="thai_vowels">สระและวรรณยุกต์ไทย</option>
-          <option value="thai_num">ตัวเลขไทย (๐–๙)</option>
-          <option value="arabic_num">เลขอารบิก (0–9)</option>
-          <option value="eng_upper">ภาษาอังกฤษพิมพ์ใหญ่ (A–Z)</option>
-          <option value="eng_lower">ภาษาอังกฤษพิมพ์เล็ก (a–z)</option>
-          <option value="math_sym">สัญลักษณ์คณิตศาสตร์และเครื่องหมาย</option>
-        </select>
-      </div>
-
-      <!-- Character Grid -->
-      <div class="border-t border-slate-100 pt-3 flex-1">
-        <div class="flex items-center justify-between mb-2">
-          <span class="text-xs font-semibold text-slate-700">เลือกตัวอักษรเพื่อเขียน</span>
-          <span id="drawnCountBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium"></span>
-        </div>
-        <div id="charGrid" class="grid grid-cols-6 gap-1.5 max-h-72 overflow-y-auto p-1 bg-slate-50 rounded-lg border border-slate-200"></div>
-      </div>
-    </aside>
-
-    <!-- Main Drawing Workspace -->
-    <section class="lg:col-span-8 xl:col-span-9 bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col gap-4">
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-        <div class="flex items-center gap-3">
-          <div class="w-12 h-12 rounded-xl bg-slate-900 text-amber-300 flex items-center justify-center text-2xl font-bold shadow-inner">
-            <span id="currentCharLabel">ก</span>
-          </div>
-          <div>
-            <h2 class="font-bold text-slate-900 text-base">
-              กำลังเขียนตัวอักษร: <span id="currentCharTitle" class="text-amber-700">ก</span>
-              <span id="currentFontTitle" class="text-xs font-normal text-slate-500 ml-2"></span>
-            </h2>
-            <p class="text-xs text-slate-500">ใช้เมาส์ ปากกาสไตลัส หรือนิ้ววาดลงบนกระดาน • มีแบบอย่างตัวอักษรจางๆ ให้เขียนตาม</p>
-          </div>
-        </div>
-
-        <!-- Undo / Redo & Clear -->
-        <div class="flex flex-wrap items-center gap-2">
-          <button id="undoBtn" onclick="undoStroke()" title="ย้อนกลับ (Ctrl+Z)"
-            class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 disabled:opacity-40 transition">
-            ↩ ย้อนกลับ (Undo)
-          </button>
-          <button id="redoBtn" onclick="redoStroke()" title="ทำซ้ำ (Ctrl+Y)"
-            class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 disabled:opacity-40 transition">
-            ↪ ทำซ้ำ (Redo)
-          </button>
-          <button onclick="smoothCurrentGlyph()" title="ขัดเกลาเส้นให้เรียบเนียนและจัดกึ่งกลาง"
-            class="px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition">
-            ✨ ขัดเกลาลายมือ
-          </button>
-          <button onclick="clearCurrentGlyph()"
-            class="px-3 py-2 rounded-lg text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition">
-            ล้างตัวนี้
-          </button>
-        </div>
-      </div>
-
-      <!-- Pen, Trace Guide, Fade & Enhancer Controls -->
-      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">สีหมึกและขนาดหัวปากกา</label>
-          <div class="flex items-center gap-2">
-            <input id="penColorInput" type="color" value="#0f172a" onchange="syncPenSettings()" class="w-9 h-9 rounded cursor-pointer border border-slate-300 bg-white" />
-            <input id="penSizeInput" type="range" min="3" max="24" value="10" oninput="syncPenSettings()" class="flex-1 accent-slate-900" />
-            <span id="penSizeValue" class="text-xs font-mono w-9 text-right text-slate-700">10px</span>
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">ความเฟดของหมึก (<span id="drawFadeVal">10%</span>)</label>
-          <input id="drawFadeInput" type="range" min="0" max="85" value="10" oninput="syncDrawEffects()" class="w-full accent-amber-600" />
-          <div class="flex justify-between text-[11px] text-slate-500 mt-0.5">
-            <span>คมเข้ม (0%)</span>
-            <span>เฟดจาง (85%)</span>
-          </div>
-        </div>
-
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-xs font-semibold text-slate-700">แบบอย่างตัวอักษรจางๆ</label>
-            <input id="traceEnabledInput" type="checkbox" checked onchange="redrawCanvas()" class="rounded accent-slate-900" />
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="text-[11px] text-slate-500">ความจาง</span>
-            <input id="traceOpacityInput" type="range" min="5" max="45" value="16" oninput="redrawCanvas()" class="flex-1 accent-slate-700" />
-            <span id="traceOpacityVal" class="text-xs font-mono w-9 text-right text-slate-700">16%</span>
-          </div>
-        </div>
-
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-xs font-semibold text-slate-700">ช่วยปรับเส้นให้สวยขึ้น</label>
-            <input id="autoSmoothInput" type="checkbox" checked onchange="syncDrawEffects()" class="rounded accent-amber-600" />
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="text-[11px] text-slate-500">ความเนียน</span>
-            <input id="smoothLevelInput" type="range" min="1" max="8" value="4" oninput="syncDrawEffects()" class="flex-1 accent-amber-600" />
-            <span id="smoothLevelVal" class="text-xs font-mono w-9 text-right text-slate-700">Lv.4</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Drawing Canvas Stage -->
-      <div class="flex flex-col items-center justify-center bg-slate-100 rounded-xl border border-slate-200 p-4">
-        <div class="relative">
-          <canvas id="drawCanvas" width="380" height="380" class="draw-canvas rounded-xl border-2 border-slate-300 shadow-md"></canvas>
-        </div>
-
-        <!-- Bottom Quick Action Bar -->
-        <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
-          <button onclick="undoStroke()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-2xs">
-            ↩ ย้อนกลับขีดล่าสุด
-          </button>
-          <button onclick="redoStroke()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-2xs">
-            ↪ ทำซ้ำขีด
-          </button>
-          <button onclick="prevCharacter()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-white">
-            ← ตัวก่อนหน้า
-          </button>
-          <button onclick="nextCharacter()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950">
-            ตัวถัดไป →
-          </button>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- TAB 2: COMPOSE DOCUMENT & EXPORT PDF -->
-  <main id="composeSection" class="hidden flex-1 max-w-[1440px] w-full mx-auto p-4 grid grid-cols-1 xl:grid-cols-12 gap-5">
-    <!-- Left Settings Panel -->
-    <aside class="xl:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-4 h-fit">
-      <div class="border-b border-slate-100 pb-2.5">
-        <h2 class="font-bold text-slate-900 text-base">ตั้งค่าเอกสาร A4 และการสุ่มฟอนต์ลายมือ</h2>
-        <p class="text-xs text-slate-500">ระบบสุ่มเลือกฟอนต์จากชุดที่เลือกโดยไม่ขึ้นป้ายบอกที่มา เพื่อความเป็นธรรมชาติ</p>
-      </div>
-
-      <!-- Font Selection for Randomization -->
-      <div>
-        <div class="flex items-center justify-between mb-1.5">
-          <label class="text-xs font-semibold text-slate-700">เลือกชุดฟอนต์ที่ให้นำไปสุ่ม (ไม่แสดงชื่อชุดบนกระดาษ)</label>
-          <button onclick="selectAllFontsForRandom()" class="text-[11px] text-amber-700 hover:underline font-semibold">เลือกทั้งหมด</button>
-        </div>
-        <div id="randomFontCheckboxes" class="flex flex-wrap gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 max-h-28 overflow-y-auto"></div>
-      </div>
-
-      <!-- Random Mode & Naturalness -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">โหมดการสุ่มฟอนต์</label>
-          <select id="randomModeSelect" onchange="renderDocumentPreview()" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white font-medium">
-            <option value="char">สุ่มต่อตัวอักษร</option>
-            <option value="word">สุ่มต่อคำ</option>
-            <option value="line">สุ่มต่อบรรทัด</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">รูปแบบกระดาษ A4</label>
-          <select id="paperStyleSelect" onchange="renderDocumentPreview()" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white font-medium">
-            <option value="paper-white">กระดาษขาวเรียบทางการ</option>
-            <option value="paper-formal-ruled">กระดาษเส้นบรรทัดทางการ</option>
-            <option value="paper-lined">กระดาษเส้นบรรทัดมาตรฐาน</option>
-            <option value="paper-grid">กระดาษตารางกริด (Grid)</option>
-            <option value="paper-dot">กระดาษจุด (Dot Grid)</option>
-            <option value="paper-cream">กระดาษถนอมสายตา (Cream)</option>
-            <option value="paper-ledger">กระดาษสลับแถบ (Ledger)</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- Size, Line Height, Jitter & Fade -->
-      <div class="grid grid-cols-2 gap-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">ขนาดตัวอักษร (<span id="docFontSizeVal">24</span>px)</label>
-          <input id="docFontSizeInput" type="range" min="16" max="42" value="24" oninput="renderDocumentPreview()" class="w-full accent-slate-900" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">ระยะห่างบรรทัด (<span id="docLineHeightVal">44</span>px)</label>
-          <input id="docLineHeightInput" type="range" min="30" max="72" value="44" oninput="renderDocumentPreview()" class="w-full accent-slate-900" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">การสุ่มขยับเล็กน้อย (<span id="docJitterVal">2</span>px)</label>
-          <input id="docJitterInput" type="range" min="0" max="8" value="2" oninput="renderDocumentPreview()" class="w-full accent-amber-600" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">ระดับความเฟดหมึก (<span id="docFadeVal">12</span>%)</label>
-          <input id="docFadeInput" type="range" min="0" max="85" value="12" oninput="renderDocumentPreview()" class="w-full accent-amber-600" />
-        </div>
-      </div>
-
-      <!-- Student Header Box (Top-Right & First Page Only Option) -->
-      <div class="border border-amber-200 bg-amber-50/50 rounded-xl p-3.5 space-y-2.5">
-        <div class="flex items-center justify-between">
-          <h3 class="text-xs font-bold text-slate-900">หัวกระดาษส่งอาจารย์ (ชื่อผู้ส่ง / เลขที่ / วิชา)</h3>
-          <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 cursor-pointer">
-            <input id="headerFirstPageOnly" type="checkbox" checked onchange="renderDocumentPreview()" class="rounded accent-amber-600" />
-            แสดงเฉพาะแผ่นแรก
-          </label>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <input id="studentHeaderText" type="text" value="นายสมชาย ใจดี รหัส 66012345" oninput="renderDocumentPreview()"
-            placeholder="พิมพ์ชื่อ-นามสกุล / รหัส / หัวข้อ"
-            class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white" />
-
-          <select id="headerPositionSelect" onchange="renderDocumentPreview()" class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white font-medium">
-            <option value="top-right" selected>มุมขวาบน (Top Right)</option>
-            <option value="top-left">มุมซ้ายบน (Top Left)</option>
-            <option value="top-center">กึ่งกลางด้านบน (Top Center)</option>
-          </select>
-        </div>
-
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <span class="text-xs font-semibold text-slate-700">รูปแบบตัวอักษรของหัวข้อชื่อ:</span>
-          <div class="inline-flex rounded-lg bg-white p-0.5 border border-slate-300">
-            <button id="headerModeHandBtn" onclick="setHeaderRenderMode('handwriting')"
-              class="px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-900 text-white">
-              ฟอนต์ลายมือตัวเอง
-            </button>
-            <button id="headerModePlainBtn" onclick="setHeaderRenderMode('plain')"
-              class="px-2.5 py-1 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-100">
-              พิมพ์ตัวอักษรปกติ
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Math & Vertical Fraction Helper -->
-      <div class="border border-slate-200 rounded-xl p-3 space-y-2 bg-slate-50/70">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-slate-800">แทรกเศษส่วนแนวตั้งและสูตรคณิตศาสตร์</span>
-          <span class="text-[11px] text-slate-500">รองรับ \frac{บน}{ล่าง}, ^{ยก}, _{ห้อย}, \sqrt{ราก}</span>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-          <button onclick="openFractionModal()" class="px-2 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-amber-50 text-slate-800 border border-slate-300">
-            + เศษส่วนแนวตั้ง
-          </button>
-          <button onclick="insertFormulaSnippet('^{2}')" class="px-2 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-amber-50 text-slate-800 border border-slate-300">
-            + ตัวยก x^{2}
-          </button>
-          <button onclick="insertFormulaSnippet('_{1}')" class="px-2 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-amber-50 text-slate-800 border border-slate-300">
-            + ตัวห้อย x_{1}
-          </button>
-          <button onclick="insertFormulaSnippet('\\sqrt{x+y}')" class="px-2 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-amber-50 text-slate-800 border border-slate-300">
-            + รากที่สอง \sqrt{}
-          </button>
-        </div>
-      </div>
-
-      <!-- Main Text Input -->
-      <div>
-        <div class="flex items-center justify-between mb-1">
-          <label class="text-xs font-semibold text-slate-700">ข้อความและสูตรที่ต้องการพิมพ์ลงกระดาษ A4</label>
-          <button onclick="rerollRandomSeed()" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800">
-            🎲 สุ่มลายมือใหม่ทั้งหมด
-          </button>
-        </div>
-        <textarea id="documentInput" rows="7" oninput="renderDocumentPreview()"
-          class="w-full p-3 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500 leading-relaxed"
-          placeholder="พิมพ์ข้อความหรือสูตร เช่น \frac{a+b}{c} = x^{2} + y_{1} ..."></textarea>
-      </div>
-
-      <!-- Export PDF Button -->
-      <button id="exportPdfBtn" onclick="exportDocumentToPDF()"
-        class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm shadow-md transition flex items-center justify-center gap-2">
-        <span>📄 ส่งออกเอกสารเป็นไฟล์ PDF (หลายหน้าอัตโนมัติ)</span>
-      </button>
-    </aside>
-
-    <!-- Right A4 Preview Area -->
-    <section class="xl:col-span-7 bg-slate-200/70 rounded-xl border border-slate-300 p-4 sm:p-6 flex flex-col items-center gap-6 overflow-x-auto">
-      <div class="w-full max-w-[794px] flex items-center justify-between text-xs text-slate-600">
-        <span class="font-semibold">ตัวอย่างหน้ากระดาษ A4 (แสดงผลตามจริงก่อนส่งออก PDF)</span>
-        <span id="pageCountLabel" class="px-2.5 py-1 rounded-full bg-white border border-slate-300 font-semibold text-slate-800">รวม 1 หน้า</span>
-      </div>
-
-      <div id="a4PagesContainer" class="a4-preview-scaler flex flex-col items-center gap-6"></div>
-    </section>
-  </main>
-
-  <!-- Fraction Builder Modal -->
-  <div id="fractionModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-5 space-y-4">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-        <h3 class="font-bold text-slate-900 text-sm">สร้างเศษส่วนแนวตั้ง</h3>
-        <button onclick="closeFractionModal()" class="text-slate-400 hover:text-slate-700 text-lg leading-none">&times;</button>
-      </div>
-      <div class="space-y-3">
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">ตัวเศษ (ด้านบน)</label>
-          <input id="fracTopInput" type="text" placeholder="เช่น a + b หรือ 1"
-            class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500" />
-        </div>
-        <div class="border-t-2 border-slate-800 my-1"></div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">ตัวส่วน (ด้านล่าง)</label>
-          <input id="fracBottomInput" type="text" placeholder="เช่น c หรือ 2"
-            class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500" />
-        </div>
-      </div>
-      <div class="flex justify-end gap-2 pt-2">
-        <button onclick="closeFractionModal()" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">ยกเลิก</button>
-        <button onclick="confirmInsertFraction()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold">แทรกลงในเอกสาร</button>
-      </div>
-    </div>
+ <section class="card">
+  <div class="row" style="justify-content:flex-start;gap:12px">
+   <div class="big" id="cl">ก</div>
+   <div><b id="ct" style="font-size:16px"></b><p class="m" id="hint">เขียนทับตัวอักษรจางๆ ได้เลย • เส้นประสีทองคือเส้นบรรทัดฐาน</p></div>
   </div>
+  <div class="ctl">
+   <div><label>สีหมึก / ขนาดปากกา <span id="pwv">9</span>px</label><div class="row" style="flex-wrap:nowrap"><input type="color" id="pc" value="#000000" style="width:38px;height:30px;border:0;padding:0;background:none"><input type="range" id="pw" min="3" max="24" value="9" oninput="$('pwv').textContent=this.value"></div></div>
+   <div><label><input type="checkbox" id="tr" checked onchange="paint()"> ตัวอักษรจางๆ ให้เขียนตาม (<span id="tov">18</span>%)</label><input type="range" id="to" min="5" max="50" value="18" oninput="$('tov').textContent=this.value;paint()"></div>
+   <div><label>ความเฟดหมึก (<span id="fdv">0</span>%)</label><input type="range" id="fd" min="0" max="85" value="0" oninput="$('fdv').textContent=this.value"></div>
+   <div><label><input type="checkbox" id="sm" checked> ช่วยให้เส้นเนียน (Lv.<span id="slv">4</span>)</label><input type="range" id="sl" min="1" max="8" value="4" oninput="$('slv').textContent=this.value"></div>
+  </div>
+  <div class="stage"><canvas id="dc"></canvas></div>
+  <div class="row">
+   <div class="row"><button class="b" onclick="undo()">↩ ย้อน</button><button class="b" onclick="redoS()">↪ ทำซ้ำ</button><button class="b" onclick="tidy()">✨ จัดกึ่งกลาง</button><button class="b d" onclick="clr()">ล้าง</button></div>
+   <div class="row"><button class="b" onclick="step(-1)">← ก่อนหน้า</button><button class="b p" onclick="step(1)">ถัดไป →</button></div>
+  </div>
+ </section>
+</main>
 
-  <!-- Firebase Integration (laymoo) + Core Application Logic -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getAuth, signInAnonymously, onAuthStateChanged } from "
+<main id="c" class="grid hide">
+ <aside class="card">
+  <b style="font-size:16px">ตั้งค่าเอกสาร A4</b>
+  <div><label class="m">ชุดลายมือที่ใช้สุ่มสลับ</label><div id="selSets" class="chips"></div></div>
+  <div class="f">
+   <div><label>โหมดสุ่ม</label><select id="mode"><option value="char">ต่อตัวอักษร</option><option value="word">ต่อคำ</option><option value="line">ต่อบรรทัด</option></select></div>
+   <div><label>กระดาษ</label><select id="paper"><option value="paper-white">ขาวเรียบ</option><option value="paper-formal-ruled">เส้นบรรทัดทางการ</option><option value="paper-lined">เส้นบรรทัดมาตรฐาน</option><option value="paper-grid">ตาราง</option><option value="paper-dot">จุด</option><option value="paper-cream">ครีม</option><option value="paper-ledger">แถบสลับ</option></select></div>
+   <div><label>ขนาดตัวอักษร <b id="v_size"></b>px</label><input type="range" id="size" min="16" max="44" value="26"></div>
+   <div><label>ระยะบรรทัด <b id="v_lh"></b>px</label><input type="range" id="lh" min="30" max="72" value="44"></div>
+   <div><label>ขยับสุ่ม <b id="v_jit"></b>px</label><input type="range" id="jit" min="0" max="8" value="2"></div>
+   <div><label>หมึกเฟด <b id="v_fade"></b>%</label><input type="range" id="fade" min="0" max="85" value="10"></div>
+   <div><label>เฟดไม่สม่ำเสมอ <b id="v_fvar"></b>%</label><input type="range" id="fvar" min="0" max="60" value="25"></div>
+  </div>
+  <div class="f" style="background:var(--in);border:1px solid var(--ln);border-radius:12px;padding:10px">
+   <div style="grid-column:1/-1"><label>หัวกระดาษ (ชื่อ / รหัส / วิชา)</label><input type="text" id="hdr" value="นายสมชาย ใจดี รหัส 66012345"></div>
+   <div><label>ตำแหน่ง</label><select id="hpos"><option value="right">ขวาบน</option><option value="left">ซ้ายบน</option><option value="center">กลางบน</option></select></div>
+   <div><label>ตัวอักษร</label><select id="hmode"><option value="hand">ลายมือตัวเอง</option><option value="plain">พิมพ์ปกติ</option></select></div>
+   <label style="grid-column:1/-1;margin:0"><input type="checkbox" id="hfirst" checked> แสดงเฉพาะแผ่นแรก</label>
+  </div>
+  <div>
+   <div class="row" style="margin-bottom:6px"><label class="m">ข้อความ — สูตร: \frac{บน}{ล่าง}  ^{ยก}  _{ห้อย}  \sqrt{ราก}</label><button class="b" onclick="S.seed=Math.random()*999|0;render();save()">🎲 สุ่มใหม่</button></div>
+   <textarea id="txt"></textarea>
+  </div>
+  <p class="m" style="margin:0">บันทึกเป็น PDF: เปิดเมนู Export → PDF ของ Artifact นี้ ระบบจะพิมพ์เฉพาะหน้ากระดาษ A4 ให้</p>
+ </aside>
+ <section class="pv">
+  <div class="row" style="margin-bottom:10px"><b>ตัวอย่างหน้า A4</b><span id="pc2" class="m"></span></div>
+  <div id="pg"></div>
+ </section>
+</main>
+
+<script>
+const $=i=>document.getElementById(i);
+const CATS={tc:['พยัญชนะไทย','กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรลวศษสหฬอฮ'],tv:['สระและวรรณยุกต์','ะัาำิีึืฺุูเแโใไๅๆ็่้๊๋์ํ'],tn:['เลขไทย','๐๑๒๓๔๕๖๗๘๙'],an:['เลข 0-9','0123456789'],eu:['อังกฤษ A-Z','ABCDEFGHIJKLMNOPQRSTUVWXYZ'],el:['อังกฤษ a-z','abcdefghijklmnopqrstuvwxyz'],sy:['สัญลักษณ์','.,:;!?-+=()/*%"\'×÷<>[]√']};
+const COMB=/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/,TONE=/[\u0E48-\u0E4C]/,UP=/[\u0E31\u0E34-\u0E37\u0E47]/;
+const IDS=['size','lh','jit','fade','fvar','paper','mode','hdr','hpos','hmode','txt'];
+let S={sets:[{n:'ชุดที่ 1',g:{}}],a:0,cat:'tc',ch:'ก',sel:[0],seed:7,cfg:null},CF={},redo=[],cur=null;
+try{const r=localStorage.getItem('hw2');if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
+$('txt').value='สวัสดีครับ นี่คือลายมือของฉัน\nx^{2} + y_{1} = \\frac{a+b}{c}\n\\sqrt{x+y} = 5';
+if(S.cfg){IDS.forEach(i=>{if(S.cfg[i]!=null)$(i).value=S.cfg[i]});$('hfirst').checked=S.cfg.hfirst!==false}
+const cfg=()=>{const o={hfirst:$('hfirst').checked};IDS.forEach(i=>o[i]=['size','lh','jit','fade','fvar'].includes(i)?+$(i).value:$(i).value);return o};
+let tm;const save=()=>{clearTimeout(tm);tm=setTimeout(()=>{try{localStorage.setItem('hw2',JSON.stringify(Object.assign({},S,{cfg:cfg()})));$('st').textContent='บันทึกแล้ว ✓'}catch(e){$('st').textContent='บันทึกในเครื่องไม่ได้'}},300)};
+
+/* ---------- drawing ---------- */
+const dc=$('dc'),dx=dc.getContext('2d');dc.width=dc.height=760;
+const G=()=>S.sets[S.a].g[S.ch]||(S.sets[S.a].g[S.ch]=[]);
+function strokes(c,st){c.lineCap=c.lineJoin='round';const A=c.globalAlpha;for(const k of st){c.globalAlpha=A*(k.a==null?1:k.a);c.strokeStyle=c.fillStyle=k.c;c.lineWidth=k.w;const p=k.p;if(p.length<2){c.beginPath();c.arc(p[0][0],p[0][1],k.w/2,0,7);c.fill();continue}c.beginPath();c.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length-1;i++)c.quadraticCurveTo(p[i][0],p[i][1],(p[i][0]+p[i+1][0])/2,(p[i][1]+p[i+1][1])/2);c.lineTo(p[p.length-1][0],p[p.length-1][1]);c.stroke()}c.globalAlpha=A}
+function paint(){
+ dx.setTransform(2,0,0,2,0,0);dx.globalAlpha=1;dx.fillStyle='#fff';dx.fillRect(0,0,380,380);
+ dx.lineWidth=1;dx.setLineDash([5,5]);
+ [[70,'#cbd5e1'],[150,'#e2e8f0'],[250,'#f59e0b'],[320,'#cbd5e1']].forEach(([y,c])=>{dx.strokeStyle=c;dx.beginPath();dx.moveTo(0,y);dx.lineTo(380,y);dx.stroke()});dx.setLineDash([]);
+ if($('tr').checked){dx.globalAlpha=1;dx.fillStyle='rgba(148,163,184,'+Math.min(1,$('to').value/100*2.2)+')';dx.font='170px Sarabun,sans-serif';dx.textAlign='center';dx.fillText(COMB.test(S.ch)?'ก'+S.ch:S.ch,190,250);dx.globalAlpha=1}
+ strokes(dx,G());
+}
+const pt=e=>{const r=dc.getBoundingClientRect();return[(e.clientX-r.left)*380/r.width,(e.clientY-r.top)*380/r.height]};
+dc.onpointerdown=e=>{dc.setPointerCapture(e.pointerId);cur={c:$('pc').value,w:+$('pw').value,a:1-$('fd').value/100,p:[pt(e)]};G().push(cur);redo=[];paint()};
+dc.onpointermove=e=>{if(!cur)return;const q=pt(e),l=cur.p[cur.p.length-1],f=$('sm').checked?1/(1+$('sl').value*.35):1;cur.p.push([l[0]+(q[0]-l[0])*f,l[1]+(q[1]-l[1])*f]);paint()};
+dc.onpointerup=dc.onpointercancel=()=>{if(!cur)return;cur=null;save();grid()};
+function undo(){const g=G();if(g.length)redo.push(g.pop());paint();save();grid()}
+function redoS(){if(redo.length)G().push(redo.pop());paint();save();grid()}
+function clr(){S.sets[S.a].g[S.ch]=[];redo=[];paint();save();grid()}
+function bb(st){let a=1e9,z=-1e9;for(const k of st)for(const p of k.p){a=Math.min(a,p[0]-k.w/2);z=Math.max(z,p[0]+k.w/2)}return[a,z]}
+function tidy(){const g=G();if(!g.length)return;const q=bb(g),d=190-(q[0]+q[1])/2;g.forEach(k=>k.p.forEach(p=>p[0]+=d));paint();save()}
+function step(d){const a=[...CATS[S.cat][1]],i=(a.indexOf(S.ch)+d+a.length)%a.length;S.ch=a[i];refresh()}
+
+/* ---------- sidebar ---------- */
+function sets(){$('sets').innerHTML='';S.sets.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s.n;b.className=i==S.a?'on':'';b.onclick=()=>{S.a=i;refresh()};$('sets').appendChild(b)});$('nm').value=S.sets[S.a].n}
+function grid(){const g=$('grid'),set=S.sets[S.a].g;g.innerHTML='';let n=0;[...CATS[S.cat][1]].forEach(ch=>{const b=document.createElement('button');b.textContent=ch;const d=set[ch]&&set[ch].length;if(d)n++;b.className=(ch==S.ch?'on ':'')+(d?'dn':'');b.onclick=()=>{S.ch=ch;refresh()};g.appendChild(b)});$('cnt').textContent=n+'/'+[...CATS[S.cat][1]].length}
+function refresh(){redo=[];cur=null;$('cat').innerHTML=Object.keys(CATS).map(k=>`<option value="${k}" ${k==S.cat?'selected':''}>${CATS[k][0]}</option>`).join('');$('cl').textContent=S.ch;$('ct').textContent='กำลังเขียน: '+S.ch;$('hint').textContent=COMB.test(S.ch)?'เขียนเฉพาะเครื่องหมาย (ก เป็นแค่ตัวช่วยจัดตำแหน่ง) ':'เขียนทับตัวอักษรจางๆ ได้เลย • เส้นประสีทองคือเส้นบรรทัดฐาน';sets();grid();paint();save()}
+function addSet(){if(S.sets.length>=20)return;S.sets.push({n:'ชุดที่ '+(S.sets.length+1),g:{}});S.a=S.sets.length-1;S.sel.push(S.a);refresh()}
+function ren(v){S.sets[S.a].n=v||'ชุด';sets();save()}
+function delSet(){if(S.sets.length<2||!confirmDel())return;const i=S.a;S.sets.splice(i,1);S.sel=S.sel.filter(x=>x!=i).map(x=>x>i?x-1:x);S.a=Math.max(0,i-1);refresh()}
+function confirmDel(){return true}
+function tab(n){$('w').classList.toggle('hide',n!=1);$('c').classList.toggle('hide',n!=2);$('t1').className=n==1?'on':'';$('t2').className=n==2?'on':'';if(n==2){selSets();render()}}
+function selSets(){const e=$('selSets');e.innerHTML='';S.sets.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s.n;b.className=S.sel.includes(i)?'on':'';b.onclick=()=>{S.sel=S.sel.includes(i)?S.sel.filter(x=>x!=i):S.sel.concat(i);selSets();render();save()};e.appendChild(b)})}
+
+/* ---------- compose ---------- */
+const MC=document.createElement('canvas').getContext('2d');
+const H=n=>{const x=Math.sin(n*12.9898+S.seed*78.233)*43758.5453;return x-Math.floor(x)};
+function gl(c,st,org,b,s){c.save();c.translate(org,b-250*s);c.scale(s,s);strokes(c,st);c.restore()}
+function dch(c,str,x,b,z,si,dry,uid){
+ const set=S.sets[si],s=z/140,x0=x,A=c.globalAlpha;let org=x,up=0,k=0;
+ for(const ch of str){k++;
+  if(ch==' '){x+=z*.32;continue}
+  const st=set&&set.g[ch],ok=st&&st.length,jy=dry?0:(H(uid*17+k)-.5)*2*CF.jit;if(!dry)c.globalAlpha=A*(1-H(uid*31+k)*CF.fvar/100);
+  if(COMB.test(ch)){if(!dry&&ok)gl(c,st,org,b+jy-(TONE.test(ch)&&up?z*.28:0),s);if(UP.test(ch))up=1;continue}
+  up=0;
+  if(ok){const q=bb(st);org=x-q[0]*s;if(!dry)gl(c,st,org,b+jy,s);x+=(q[1]-q[0])*s+z*.12}
+  else{c.font=z+'px Sarabun,sans-serif';const w=c.measureText(ch).width;org=x;if(!dry){c.fillStyle='#000';c.textAlign='left';c.fillText(ch,x,b+jy)}x+=w}
+ }
+ if(!dry)c.globalAlpha=A;return x-x0}
+function unit(c,u,x,b,z,dry){
+ if(u.s!=null)return dch(c,u.s,x,b,z,u.si,dry,u.u);
+ const m=u.m,h=z*.65,ink='#1e293b';
+ if(m[1]!=null){const a=dch(MC,m[1],0,0,h,u.si,1,u.u),d=dch(MC,m[2],0,0,h,u.si,1,u.u),w=Math.max(a,d)+8,ly=b-.3*z;
+  if(!dry){dch(c,m[1],x+(w-a)/2,ly-.12*z,h,u.si,0,u.u);dch(c,m[2],x+(w-d)/2,ly+.68*z,h,u.si,0,u.u+500);c.strokeStyle=ink;c.lineWidth=1.6;c.beginPath();c.moveTo(x+1,ly);c.lineTo(x+w-1,ly);c.stroke()}return w+4}
+ if(m[3]!=null){const w=dch(MC,m[3],0,0,z,u.si,1,u.u);
+  if(!dry){c.strokeStyle=ink;c.lineWidth=1.6;c.beginPath();c.moveTo(x,b-.3*z);c.lineTo(x+z*.12,b-.3*z+z*.02);c.lineTo(x+z*.25,b+z*.12);c.lineTo(x+z*.45,b-z*1.05);c.lineTo(x+z*.5+w+3,b-z*1.05);c.stroke();dch(c,m[3],x+z*.52,b,z,u.si,0,u.u)}return w+z*.6}
+ if(m[4]!=null)return dch(c,m[4],x,b-.42*z,h,u.si,dry,u.u);
+ return dch(c,m[5],x,b+.2*z,h,u.si,dry,u.u)}
+function pick(u,w,li){const a=S.sel.filter(i=>S.sets[i]);if(!a.length)return S.a;const k=CF.mode=='char'?u:CF.mode=='word'?w+1000:li+2000;return a[Math.floor(H(k)*a.length)]}
+function parse(t){const L=[];let id=0,w=0;t.split('\n').forEach((ln,li)=>{const U=[],re=/\\frac\{([^{}]*)\}\{([^{}]*)\}|\\sqrt\{([^{}]*)\}|\^\{([^{}]*)\}|_\{([^{}]*)\}/y;let i=0;
+ while(i<ln.length){re.lastIndex=i;const m=re.exec(ln);if(m){U.push({m,u:id++,si:pick(id,w,li)});i=re.lastIndex;continue}
+  let s=ln[i++];if(s==' ')w++;else while(i<ln.length&&COMB.test(ln[i])&&!COMB.test(s))s+=ln[i++];U.push({s,u:id++,si:pick(id,w,li)})}
+ L.push(U)});return L}
+function paperBg(c,st,rows){
+ const{lh}=CF;c.fillStyle={'paper-cream':'#fbf8f1','paper-formal-ruled':'#fffefa'}[st]||'#fff';c.fillRect(0,0,794,1123);
+ if(st=='paper-ledger'){c.fillStyle='rgba(226,232,240,.55)';for(let r=0;r<rows;r+=2)c.fillRect(0,110+r*lh,794,lh)}
+ if(st=='paper-lined'||st=='paper-formal-ruled'){c.strokeStyle=st=='paper-lined'?'rgba(148,163,184,.55)':'rgba(30,58,138,.25)';c.lineWidth=1;for(let r=0;r<=rows;r++){const y=110+r*lh+.5;c.beginPath();c.moveTo(0,y);c.lineTo(794,y);c.stroke()}c.strokeStyle='rgba(220,38,38,.3)';c.beginPath();c.moveTo(58.5,0);c.lineTo(58.5,1123);c.stroke()}
+ if(st=='paper-grid'){c.strokeStyle='rgba(148,163,184,.3)';c.lineWidth=1;for(let p=0;p<=1123;p+=24){c.beginPath();c.moveTo(p+.5,0);c.lineTo(p+.5,1123);c.moveTo(0,p+.5);c.lineTo(794,p+.5);c.stroke()}}
+ if(st=='paper-dot'){c.fillStyle='rgba(100,116,139,.45)';for(let x=10;x<794;x+=20)for(let y=10;y<1123;y+=20)c.fillRect(x,y,1.5,1.5)}}
+function render(){
+ CF=cfg();['size','lh','jit','fade','fvar'].forEach(i=>$('v_'+i).textContent=CF[i]);
+ const W=794-70-60,rows=Math.floor((1123-110-70)/CF.lh),lines=[];
+ for(const U of parse(CF.txt)){let cl=[],w=0;for(const u of U){const uw=unit(MC,u,0,0,CF.size,1);if(w+uw>W&&cl.length&&u.s!=' '){lines.push(cl);cl=[];w=0}cl.push({u,uw});w+=uw}lines.push(cl)}
+ const n=Math.max(1,Math.ceil(lines.length/rows)),box=$('pg');box.innerHTML='';$('pc2').textContent='รวม '+n+' หน้า';
+ const hs=S.sel.length?S.sel[0]:S.a;
+ for(let p=0;p<n;p++){
+  const cv=document.createElement('canvas');cv.width=1588;cv.height=2246;box.appendChild(cv);
+  const c=cv.getContext('2d');c.scale(2,2);paperBg(c,CF.paper,rows);c.globalAlpha=1-CF.fade/100;
+  if(CF.hdr&&(!CF.hfirst||p==0)){const hz=CF.size*.85;let w;if(CF.hmode=='plain'){c.font=hz+'px Sarabun,sans-serif';w=c.measureText(CF.hdr).width}else w=dch(MC,CF.hdr,0,0,hz,hs,1,999);
+   const x=CF.hpos=='left'?70:CF.hpos=='center'?(794-w)/2:794-60-w;if(CF.hmode=='plain'){c.fillStyle='#1e293b';c.textAlign='left';c.fillText(CF.hdr,x,70)}else dch(c,CF.hdr,x,70,hz,hs,0,999)}
+  for(let r=0;r<rows;r++){const ln=lines[p*rows+r];if(!ln)break;const b=110+(r+1)*CF.lh-CF.lh*.2;let x=70;for(const{u,uw}of ln){unit(c,u,x,b,CF.size,0);x+=uw}}
+ }}
+$('c').addEventListener('input',()=>{render();save()});
+(document.fonts?document.fonts.load('24px Sarabun','กA'):Promise.resolve()).catch(()=>{}).then(()=>{refresh();selSets();render()});
+refresh();selSets();
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey){if(e.key=='z'){e.preventDefault();undo()}if(e.key=='y'){e.preventDefault();redoS()}}});
+</script>
+</body>
+</html>
